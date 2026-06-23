@@ -77,3 +77,5 @@ logs/
 sandbox/*.py
 tmp/
 .tmp/
+
+prompts/
