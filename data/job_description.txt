@@ -105,31 +105,3 @@ We work async-first and write a lot. If you find writing painful, you'll find th
 We disagree openly and decide quickly. If you find that style abrasive, you'll find this role abrasive.
 
 We move fast and break things, with the caveat that "things" are usually our internal assumptions, not user-facing systems. If you need a stable, mature codebase to be productive, you'll find this role unstable.
-
-# How to read between the lines
-
-The "ideal candidate" we're imagining is roughly:
-
-6-8 years total experience, of which 4-5 are in applied ML/AI roles at product companies (not pure services).
-
-Has shipped at least one end-to-end ranking, search, or recommendation system to real users at meaningful scale.
-
-Has strong opinions about retrieval (hybrid vs dense), evaluation (offline vs online), and LLM integration (when to fine-tune vs prompt) — and can defend them with reference to systems they actually built.
-
-Located in or willing to relocate to Noida or Pune.
-
-Active on Redrob platform (or has clear signal of being in the job market) so we can actually talk to them.
-
-We are aware this is a narrow profile. We're not expecting to find many matches in a 100K candidate pool. We're explicitly OK with that — we'd rather see 10 great matches than 1000 maybes.
-
-# Final note for the participants of the Redrob hackathon
-
-If you're reading this in the context of the Intelligent Candidate Discovery & Ranking Challenge:
-
-The "right answer" to this JD is not "find candidates whose skills section contains the most AI keywords." That's a trap we've explicitly built into the dataset.
-
-The right answer involves reasoning about the **gap between what the JD says and what the JD means**. A Tier 5 candidate may not use the words "RAG" or "Pinecone" in their profile, but if their career history shows they built a recommendation system at a product company, they're a fit. A candidate who has all the AI keywords listed as skills but whose title is "Marketing Manager" is not a fit, no matter how perfect their skill list looks.
-
-Your ranking system should also weigh behavioral signals — a perfect-on-paper candidate who hasn't logged in for 6 months and has a 5% recruiter response rate is, for hiring purposes, not actually available. Down-weight them appropriately.
-
-Good luck.

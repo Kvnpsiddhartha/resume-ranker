@@ -28,6 +28,8 @@ pipeline:
     retry_attempts: 3                   # Max retries on transient errors
     retry_backoff_seconds: 2.0          # Base backoff in seconds (exponential)
     max_concurrency: 4                   # Featherless cap for gpt-oss-120b immediate calls
+    response_cache_enabled: true         # Reuse exact prior provider responses on reruns
+    response_cache_dir: "./artifacts/llm_cache"  # Private, local, and safe to delete to relabel
 
   # ---------------------------------------------------------------------------
   # Stratified sample for LLM scoring (Phase 1 — step2_stratified_sample.py)
@@ -96,5 +98,5 @@ paths:
   data_dir: "./data"
   artifacts_dir: "./artifacts"
   candidates_file: "./data/candidates.jsonl"
-  jd_file: "./data/job_description.txt"
+  jd_file: "./data/job_description.docx"
   submission_out: "./submission.csv"

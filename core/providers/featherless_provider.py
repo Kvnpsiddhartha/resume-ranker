@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
+import os
+import tempfile
 import time
+from pathlib import Path
 from typing import Literal
 
 import openai
@@ -42,6 +47,8 @@ class FeatherlessProvider(BaseProvider):
         retry_attempts: int = 3,
         retry_backoff_seconds: float = 2.0,
         max_concurrency: int = _MAX_CONCURRENCY,
+        cache_dir: str | Path | None = "./artifacts/llm_cache",
+        cache_enabled: bool = True,
     ) -> None:
         if not api_key:
             raise ValueError(
@@ -54,6 +61,8 @@ class FeatherlessProvider(BaseProvider):
         self._retry_attempts = retry_attempts
         self._retry_backoff = retry_backoff_seconds
         self._max_concurrency = max(1, min(int(max_concurrency), _MAX_CONCURRENCY))
+        self._cache_dir = Path(cache_dir) if cache_dir else None
+        self._cache_enabled = cache_enabled and self._cache_dir is not None
         self._client: openai.AsyncOpenAI | None = None
 
     def _get_client(self) -> openai.AsyncOpenAI:
@@ -69,6 +78,58 @@ class FeatherlessProvider(BaseProvider):
     def provider_name(self) -> str:
         return "featherless"
 
+    def _cache_path(
+        self,
+        prompt: str,
+        system: str,
+        max_tokens: int,
+        temperature: float,
+        response_format: Literal["text", "json"],
+    ) -> Path | None:
+        if not self._cache_enabled or self._cache_dir is None:
+            return None
+        payload = json.dumps(
+            {
+                "provider": self.provider_name,
+                "model": self.model_name,
+                "prompt": prompt,
+                "system": system,
+                "max_tokens": max_tokens,
+                "temperature": temperature,
+                "response_format": response_format,
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        return self._cache_dir / f"{hashlib.sha256(payload).hexdigest()}.json"
+
+    @staticmethod
+    def _read_cached_response(path: Path | None) -> str | None:
+        if path is None:
+            return None
+        try:
+            value = json.loads(path.read_text(encoding="utf-8"))
+            response = value.get("response") if isinstance(value, dict) else None
+            return response if isinstance(response, str) else None
+        except (OSError, json.JSONDecodeError):
+            return None
+
+    def _write_cached_response(self, path: Path | None, response: str) -> None:
+        if path is None:
+            return
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(
+                "w", encoding="utf-8", dir=path.parent, delete=False
+            ) as temporary:
+                json.dump({"response": response}, temporary, ensure_ascii=False)
+                temporary.write("\n")
+                temporary_name = temporary.name
+            os.replace(temporary_name, path)
+        except OSError as exc:
+            logger.warning("Unable to persist Featherless response cache", path=str(path), error=str(exc))
+
     async def complete(
         self,
         prompt: str,
@@ -77,6 +138,12 @@ class FeatherlessProvider(BaseProvider):
         temperature: float = 0.0,
         response_format: Literal["text", "json"] = "text",
     ) -> str:
+        cache_path = self._cache_path(prompt, system, max_tokens, temperature, response_format)
+        cached_response = self._read_cached_response(cache_path)
+        if cached_response is not None:
+            logger.debug("Featherless cache hit", model=self._model, cache_path=str(cache_path))
+            return cached_response
+
         client = self._get_client()
         messages: list[dict[str, str]] = []
         if system:
@@ -123,6 +190,7 @@ class FeatherlessProvider(BaseProvider):
             elapsed_ms=round((time.monotonic() - started) * 1_000, 1),
             finish_reason=choice.finish_reason if choice else None,
         )
+        self._write_cached_response(cache_path, content)
         return content
 
     async def complete_batch(

@@ -59,6 +59,7 @@ data/*.csv
 artifacts/*.npy
 artifacts/*.pkl
 artifacts/lgbm_ranker.txt
+artifacts/llm_cache/
 
 # Submission output
 submission.csv
@@ -73,3 +74,4 @@ tmp/
 .tmp/
 
 prompts/
+artifacts/

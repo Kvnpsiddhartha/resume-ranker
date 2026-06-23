@@ -43,6 +43,8 @@ import json
 import re
 import sys
 import time
+import zipfile
+from xml.etree import ElementTree
 from pathlib import Path
 from typing import Any, Final
 
@@ -76,6 +78,32 @@ _MAX_PARSE_ATTEMPTS: Final[int] = 3
 _FENCE_RE: Final[re.Pattern[str]] = re.compile(
     r"^```(?:json)?\s*\n|^```\s*$", re.MULTILINE
 )
+
+_DOCX_NAMESPACE: Final[dict[str, str]] = {
+    "w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+}
+
+
+def load_jd_text(path: Path) -> str:
+    """Load a plain-text or DOCX job description without creating a copy."""
+    suffix = path.suffix.lower()
+    if suffix == ".txt":
+        return path.read_text(encoding="utf-8").strip()
+    if suffix != ".docx":
+        raise ValueError(f"Unsupported JD file type '{path.suffix}'. Use .txt or .docx.")
+
+    try:
+        with zipfile.ZipFile(path) as document:
+            root = ElementTree.fromstring(document.read("word/document.xml"))
+    except (KeyError, OSError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
+        raise ValueError(f"Unable to read DOCX job description '{path}': {exc}") from exc
+
+    paragraphs = []
+    for paragraph in root.findall(".//w:p", _DOCX_NAMESPACE):
+        text = "".join(node.text or "" for node in paragraph.findall(".//w:t", _DOCX_NAMESPACE)).strip()
+        if text:
+            paragraphs.append(text)
+    return "\n\n".join(paragraphs).strip()
 
 
 # ---------------------------------------------------------------------------
@@ -445,7 +473,7 @@ async def run(
     Parameters
     ----------
     jd_path:
-        Path to the raw JD text file.
+        Path to the raw JD source file (.txt or .docx).
     provider_override:
         If set, overrides the provider configured in settings / ``.env``.
     out_dir:
@@ -465,7 +493,7 @@ async def run(
             "Ensure the file exists or pass --jd <path> to override."
         )
 
-    jd_text = jd_path.read_text(encoding="utf-8").strip()
+    jd_text = load_jd_text(jd_path)
     if not jd_text:
         raise ValueError(f"JD file is empty: {jd_path.resolve()}")
 
@@ -803,7 +831,7 @@ def _smoke_test() -> None:
 
 def _build_arg_parser() -> argparse.ArgumentParser:
     """Build and return the argument parser for this script."""
-    default_jd = pipeline_cfg.get("paths", {}).get("jd_file", "./data/job_description.txt")
+    default_jd = pipeline_cfg.get("paths", {}).get("jd_file", "./data/job_description.docx")
     default_out = pipeline_cfg.get("paths", {}).get("artifacts_dir", "./artifacts")
 
     parser = argparse.ArgumentParser(
@@ -821,7 +849,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         type=Path,
         default=Path(default_jd),
         metavar="PATH",
-        help=f"Path to the JD text file (default: {default_jd})",
+        help=f"Path to the JD source (.txt or .docx; default: {default_jd})",
     )
     parser.add_argument(
         "--provider",

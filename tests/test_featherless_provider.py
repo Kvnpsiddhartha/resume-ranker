@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
 import httpx
@@ -35,7 +37,9 @@ class _Completions:
 
 class FeatherlessProviderTests(unittest.IsolatedAsyncioTestCase):
     def _provider(self, responses, concurrency: int = 99):
-        provider = FeatherlessProvider(api_key="test-key", max_concurrency=concurrency)
+        provider = FeatherlessProvider(
+            api_key="test-key", max_concurrency=concurrency, cache_enabled=False
+        )
         completions = _Completions(responses)
         provider._client = SimpleNamespace(chat=SimpleNamespace(completions=completions))
         return provider, completions
@@ -49,6 +53,18 @@ class FeatherlessProviderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(completions.calls[0]["model"], "openai/gpt-oss-120b")
         self.assertEqual(completions.calls[0]["messages"][0], {"role": "system", "content": "system"})
         self.assertEqual(completions.calls[0]["response_format"], {"type": "json_object"})
+
+    async def test_complete_reuses_disk_cache_for_an_identical_request(self):
+        with TemporaryDirectory() as cache_dir:
+            provider, completions = self._provider([_response("cached response")])
+            provider._cache_dir = Path(cache_dir)
+            provider._cache_enabled = True
+
+            first = await provider.complete("candidate", system="system")
+            second = await provider.complete("candidate", system="system")
+
+            self.assertEqual((first, second), ("cached response", "cached response"))
+            self.assertEqual(len(completions.calls), 1)
 
     async def test_json_mode_falls_back_when_endpoint_rejects_response_format(self):
         request = httpx.Request("POST", "https://api.featherless.ai/v1/chat/completions")

@@ -125,6 +125,8 @@ def get_provider(
             retry_attempts=retry_attempts,
             retry_backoff_seconds=retry_backoff,
             max_concurrency=int(cfg.get("max_concurrency", 4)),
+            cache_dir=cfg.get("response_cache_dir", "./artifacts/llm_cache"),
+            cache_enabled=bool(cfg.get("response_cache_enabled", True)),
         )
 
     raise ValueError(

@@ -8,6 +8,7 @@ cd "$ROOT_DIR"
 PYTHON_BIN="${PYTHON_BIN:-python3}"
 CANDIDATES="${CANDIDATES:-./data/candidates.jsonl}"
 ARTIFACTS="${ARTIFACTS:-./artifacts}"
+JD_FILE="${JD_FILE:-./data/job_description.docx}"
 SKIP_LLM=false
 RESUME=false
 OFFLINE_FIXTURE=false
@@ -19,6 +20,7 @@ Usage: bash precompute/run_all.sh [options]
 Options:
   --candidates PATH  Candidate JSONL or JSONL.GZ input (default: data/candidates.jsonl)
   --artifacts PATH   Artifact output directory (default: artifacts)
+  --jd PATH          Job description source (.txt or .docx; default: data/job_description.docx)
   --skip-llm         Require existing llm_scores.jsonl; do not submit/retrieve LLM work
   --resume           Skip only fully completed steps
   --offline-fixture  Use deterministic test-only JD/oracle fixtures; no LLM API calls
@@ -59,6 +61,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --candidates) [[ $# -ge 2 ]] || die "--candidates requires a path"; CANDIDATES="$2"; shift 2 ;;
     --artifacts) [[ $# -ge 2 ]] || die "--artifacts requires a path"; ARTIFACTS="$2"; shift 2 ;;
+    --jd) [[ $# -ge 2 ]] || die "--jd requires a path"; JD_FILE="$2"; shift 2 ;;
     --skip-llm) SKIP_LLM=true; shift ;;
     --resume) RESUME=true; shift ;;
     --offline-fixture) OFFLINE_FIXTURE=true; shift ;;
@@ -70,7 +73,7 @@ done
 command -v "$PYTHON_BIN" >/dev/null 2>&1 || die "Python executable not found: $PYTHON_BIN"
 "$PYTHON_BIN" -c 'import lightgbm, sentence_transformers, numpy, loguru, tqdm' >/dev/null 2>&1 || die "Dependencies missing. Install requirements.txt first."
 [[ -f "$CANDIDATES" ]] || die "Candidates file not found: $CANDIDATES"
-[[ -f "data/job_description.txt" ]] || die "Job description not found: data/job_description.txt"
+[[ -f "$JD_FILE" ]] || die "Job description not found: $JD_FILE"
 [[ -f ".env" ]] || warn ".env not found; using environment variables only"
 mkdir -p "$ARTIFACTS"
 
@@ -85,7 +88,7 @@ if ! skip_if_complete "$ARTIFACTS/jd_structure.json" "$ARTIFACTS/jd_embedding_te
   if [[ "$OFFLINE_FIXTURE" == true ]]; then
     run_step "Step 1: writing mock JD fixture" "$PYTHON_BIN" precompute/step1_parse_jd.py --mock --out-dir "$ARTIFACTS"
   else
-    run_step "Step 1: parsing job description" "$PYTHON_BIN" precompute/step1_parse_jd.py --jd data/job_description.txt --out-dir "$ARTIFACTS"
+    run_step "Step 1: parsing job description" "$PYTHON_BIN" precompute/step1_parse_jd.py --jd "$JD_FILE" --out-dir "$ARTIFACTS"
   fi
 fi
 require_files "$ARTIFACTS/jd_structure.json" "$ARTIFACTS/jd_embedding_text.txt" "$ARTIFACTS/jd_skills_embedding_text.txt" || die "Step 1 artifacts missing"
