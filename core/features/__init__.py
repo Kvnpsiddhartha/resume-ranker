@@ -20,6 +20,17 @@ from core.features.constants import (
     STEM_FIELDS,
     TRAJECTORY_SCORES,
 )
+from core.features.extractor import extract_features
+from core.features.utils import (
+    career_trajectory,
+    company_is_consulting,
+    normalize_skill_name,
+    proficiency_multiplier,
+    safe_parse_date,
+    tenure_stats,
+    title_is_ai,
+    yoe_distance,
+)
 
 __all__ = [
     "ACCEPTABLE_CITIES",
@@ -40,4 +51,13 @@ __all__ = [
     "SKILL_LIFTS",
     "STEM_FIELDS",
     "TRAJECTORY_SCORES",
+    "extract_features",
+    "career_trajectory",
+    "company_is_consulting",
+    "normalize_skill_name",
+    "proficiency_multiplier",
+    "safe_parse_date",
+    "tenure_stats",
+    "title_is_ai",
+    "yoe_distance",
 ]
