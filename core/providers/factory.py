@@ -33,6 +33,7 @@ if TYPE_CHECKING:
 def get_provider(
     settings: "Settings | None" = None,
     cfg: "dict[str, Any] | None" = None,
+    model: str | None = None,
 ) -> BaseProvider:
     """
     Instantiate and return the configured LLM provider.
@@ -45,6 +46,8 @@ def get_provider(
     cfg:
         The ``pipeline_cfg["pipeline"]["llm_scoring"]`` sub-dict.
         Defaults to the module-level ``pipeline_cfg`` singleton.
+    model:
+        Optional model override for a specific pipeline stage.
 
     Returns
     -------
@@ -74,7 +77,7 @@ def get_provider(
     logger.debug(
         "Creating provider",
         provider=provider_name,
-        model=cfg.get("model"),
+        model=model or cfg.get("model"),
         use_batch_api=cfg.get("use_batch_api"),
     )
 
@@ -83,7 +86,7 @@ def get_provider(
 
         return AnthropicProvider(
             api_key=settings.anthropic_api_key,
-            model=cfg.get("model", "claude-sonnet-4-6"),
+            model=model or cfg.get("model", "claude-sonnet-4-6"),
             use_batch_api=bool(cfg.get("use_batch_api", True)),
             max_tokens=int(cfg.get("max_tokens", 1000)),
             retry_attempts=retry_attempts,
@@ -96,7 +99,7 @@ def get_provider(
         return OpenRouterProvider(
             api_key=settings.openrouter_api_key,
             base_url=settings.openrouter_base_url,
-            model=settings.openrouter_model or cfg.get("model", "anthropic/claude-sonnet-4-6"),
+            model=model or settings.openrouter_model or cfg.get("model", "anthropic/claude-sonnet-4-6"),
             retry_attempts=retry_attempts,
             retry_backoff_seconds=retry_backoff,
         )
@@ -107,14 +110,26 @@ def get_provider(
         return AIMLProvider(
             api_key=settings.aiml_api_key,
             base_url=settings.aiml_base_url,
-            model=settings.aiml_model or cfg.get("model", "claude-sonnet-4-6"),
+            model=model or settings.aiml_model or cfg.get("model", "claude-sonnet-4-6"),
             retry_attempts=retry_attempts,
             retry_backoff_seconds=retry_backoff,
         )
 
+    if provider_name == "featherless":
+        from core.providers.featherless_provider import FeatherlessProvider
+
+        return FeatherlessProvider(
+            api_key=settings.featherless_api_key,
+            base_url=settings.featherless_base_url,
+            model=model or settings.featherless_model or cfg.get("model", "openai/gpt-oss-120b"),
+            retry_attempts=retry_attempts,
+            retry_backoff_seconds=retry_backoff,
+            max_concurrency=int(cfg.get("max_concurrency", 4)),
+        )
+
     raise ValueError(
         f"Unknown provider: {provider_name!r}. "
-        f"Must be one of: 'anthropic', 'openrouter', 'aiml'. "
+        f"Must be one of: 'featherless', 'anthropic', 'openrouter', 'aiml'. "
         f"Check the PROVIDER variable in your .env file."
     )
 

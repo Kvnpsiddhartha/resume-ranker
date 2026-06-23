@@ -62,7 +62,7 @@ class Settings(BaseSettings):
     # ------------------------------------------------------------------
     # Provider selection
     # ------------------------------------------------------------------
-    provider: str = "anthropic"   # anthropic | openrouter | aiml
+    provider: str = "featherless"  # featherless | anthropic | openrouter | aiml
 
     # ------------------------------------------------------------------
     # Anthropic
@@ -83,6 +83,11 @@ class Settings(BaseSettings):
     aiml_base_url: str = "https://api.aimlapi.com/v1"
     aiml_model: str = "claude-sonnet-4-6"
 
+    # Featherless (OpenAI-compatible open-weight inference)
+    featherless_api_key: str = ""
+    featherless_base_url: str = "https://api.featherless.ai/v1"
+    featherless_model: str = "openai/gpt-oss-120b"
+
     # ------------------------------------------------------------------
     # Logging
     # ------------------------------------------------------------------
@@ -95,7 +100,7 @@ class Settings(BaseSettings):
     @field_validator("provider")
     @classmethod
     def _validate_provider(cls, v: str) -> str:
-        allowed = {"anthropic", "openrouter", "aiml"}
+        allowed = {"anthropic", "openrouter", "aiml", "featherless"}
         if v.lower() not in allowed:
             raise ValueError(
                 f"Invalid PROVIDER='{v}'. Must be one of: {sorted(allowed)}"

@@ -309,7 +309,8 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--sample-ids", type=Path, default=Path(paths["artifacts_dir"]) / "scoring_sample_ids.json")
     parser.add_argument("--jd-structure", type=Path, default=Path(paths["artifacts_dir"]) / "jd_structure.json")
     parser.add_argument("--out-dir", type=Path, default=Path(paths["artifacts_dir"]))
-    parser.add_argument("--provider", choices=("anthropic", "openrouter", "aiml"))
+    parser.add_argument("--provider", choices=("featherless", "anthropic", "openrouter", "aiml"))
+    parser.add_argument("--limit", type=int, help="Score at most this many remaining candidates; use with --resume for a live smoke test.")
     parser.add_argument("--no-batch", action="store_true", help="Use immediate provider batch completion instead of Anthropic Message Batches.")
     parser.add_argument("--resume", action="store_true", help="Skip candidate IDs already persisted to llm_scores.jsonl.")
     parser.add_argument("--force", action="store_true", help="Allow replacing an existing Anthropic batch manifest (may submit duplicates).")
@@ -336,6 +337,11 @@ async def async_main(argv: list[str] | None = None) -> int:
     already_scored = _load_scored_ids(scores_path) if args.resume else set()
     candidates = [candidate for candidate in tqdm(load_candidates_streaming(args.candidates), desc="Loading sample candidates", unit="candidate")
                   if candidate.get("candidate_id") in sample_ids and candidate.get("candidate_id") not in already_scored]
+    if args.limit is not None:
+        if args.limit < 1:
+            logger.error("--limit must be at least 1", limit=args.limit)
+            return 1
+        candidates = candidates[:args.limit]
     if not candidates:
         logger.info("No candidates require scoring", sample_size=len(sample_ids), already_scored=len(already_scored))
         return 0
@@ -347,9 +353,13 @@ async def async_main(argv: list[str] | None = None) -> int:
     if args.provider:
         # Factory reads settings.provider; this explicit override keeps it isolated from .env mutation.
         from config.settings import settings
-        provider = get_provider(settings=settings.model_copy(update={"provider": args.provider}), cfg=provider_cfg)
+        provider = get_provider(
+            settings=settings.model_copy(update={"provider": args.provider}),
+            cfg=provider_cfg,
+            model=provider_cfg.get("scoring_model"),
+        )
     else:
-        provider = get_provider(cfg=provider_cfg)
+        provider = get_provider(cfg=provider_cfg, model=provider_cfg.get("scoring_model"))
     requests = [BatchRequest(id=candidate["candidate_id"], prompt=format_candidate_prompt(candidate, jd), system=SYSTEM_PROMPT)
                 for candidate in candidates]
     max_tokens, temperature = int(provider_cfg.get("max_tokens", 512)), float(provider_cfg.get("temperature", 0.0))

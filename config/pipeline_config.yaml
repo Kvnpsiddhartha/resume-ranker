@@ -17,14 +17,17 @@ pipeline:
   # LLM scoring (Phase 1 — precompute/step3_llm_score.py)
   # ---------------------------------------------------------------------------
   llm_scoring:
-    provider: "anthropic"               # anthropic | openrouter | aiml
-    model: "claude-sonnet-4-6"          # Model string; overridden per provider in .env
+    provider: "featherless"             # featherless | anthropic | openrouter | aiml
+    jd_model: "openai/gpt-oss-120b"     # One high-leverage JD intent parse
+    scoring_model: "openai/gpt-oss-120b" # High-quality labels for the 2K oracle sample
+    # Cost fallback (manual only): openai/gpt-oss-20b
     max_tokens: 512                     # Max tokens per LLM response
     temperature: 0.0                    # 0.0 = deterministic / greedy
     use_batch_api: true                 # Anthropic only: use Message Batches API (cheaper, async)
     batch_size: 50                      # Requests per API batch call (≤100 for Anthropic)
     retry_attempts: 3                   # Max retries on transient errors
     retry_backoff_seconds: 2.0          # Base backoff in seconds (exponential)
+    max_concurrency: 4                   # Featherless cap for gpt-oss-120b immediate calls
 
   # ---------------------------------------------------------------------------
   # Stratified sample for LLM scoring (Phase 1 — step2_stratified_sample.py)

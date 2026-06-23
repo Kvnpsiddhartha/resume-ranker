@@ -234,7 +234,7 @@ async def parse_jd_with_retry(
     Parameters
     ----------
     provider:
-        Configured ``BaseProvider`` (Anthropic / OpenRouter / AIML).
+        Configured ``BaseProvider`` (Featherless / Anthropic / OpenRouter / AIML).
     prompt:
         User-turn prompt built by ``build_jd_parse_prompt()``.
     out_dir:
@@ -516,10 +516,13 @@ async def run(
         from config.settings import Settings as _Settings
         _overridden = _Settings()
         from core.providers.factory import get_provider as _gpv
-        provider = _gpv(settings=_overridden)
+        provider = _gpv(
+            settings=_overridden,
+            model=pipeline_cfg["pipeline"]["llm_scoring"].get("jd_model"),
+        )
     else:
         from core.providers.factory import get_provider as _gpv
-        provider = _gpv()
+        provider = _gpv(model=pipeline_cfg["pipeline"]["llm_scoring"].get("jd_model"))
 
     bound_log.bind(provider=provider.provider_name, model=provider.model_name).info(
         "Starting JD parse"
@@ -824,9 +827,9 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         "--provider",
         type=str,
         default=None,
-        choices=["anthropic", "openrouter", "aiml"],
+        choices=["featherless", "anthropic", "openrouter", "aiml"],
         metavar="NAME",
-        help="Override the provider from settings (anthropic | openrouter | aiml)",
+        help="Override the provider from settings (featherless | anthropic | openrouter | aiml)",
     )
     parser.add_argument(
         "--out-dir",

@@ -30,6 +30,30 @@ info() { printf '[INFO] %s\n' "$*"; }
 warn() { printf '[WARN] %s\n' "$*" >&2; }
 die() { printf '[ERROR] %s\n' "$*" >&2; exit 1; }
 require_files() { local path; for path in "$@"; do [[ -s "$path" ]] || return 1; done; }
+scores_complete() {
+  local sample_ids="$ARTIFACTS/scoring_sample_ids.json"
+  local scores="$ARTIFACTS/llm_scores.jsonl"
+  [[ -s "$sample_ids" && -s "$scores" ]] || return 1
+  "$PYTHON_BIN" - "$sample_ids" "$scores" <<'PY'
+import json
+import sys
+
+sample_path, scores_path = sys.argv[1:]
+try:
+    with open(sample_path, encoding="utf-8") as source:
+        expected = {str(candidate_id) for candidate_id in json.load(source)}
+    actual = set()
+    with open(scores_path, encoding="utf-8") as source:
+        for line in source:
+            record = json.loads(line)
+            candidate_id = record.get("candidate_id")
+            if candidate_id is not None:
+                actual.add(str(candidate_id))
+except (OSError, ValueError, json.JSONDecodeError):
+    raise SystemExit(1)
+raise SystemExit(0 if expected and expected.issubset(actual) else 1)
+PY
+}
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -72,9 +96,9 @@ fi
 require_files "$ARTIFACTS/scoring_sample_ids.json" || die "Step 2 artifact missing"
 
 if [[ "$SKIP_LLM" == true ]]; then
-  require_files "$ARTIFACTS/llm_scores.jsonl" || die "--skip-llm requires an existing llm_scores.jsonl"
+  scores_complete || die "--skip-llm requires complete labels for every sampled candidate"
   info "Skipping LLM scoring by request"
-elif ! { [[ "$RESUME" == true ]] && require_files "$ARTIFACTS/llm_scores.jsonl"; }; then
+elif ! { [[ "$RESUME" == true ]] && scores_complete; }; then
   if [[ -f "$ARTIFACTS/batch_ids.json" || -f "$ARTIFACTS/batch_id.txt" ]]; then
     info "Found existing LLM batch manifest; retrieving rather than submitting duplicates"
   else
@@ -88,7 +112,7 @@ elif ! { [[ "$RESUME" == true ]] && require_files "$ARTIFACTS/llm_scores.jsonl";
     run_step "Step 3b: retrieving LLM batch results" "$PYTHON_BIN" precompute/step3b_retrieve_batch.py --out-dir "$ARTIFACTS"
   fi
 fi
-require_files "$ARTIFACTS/llm_scores.jsonl" || die "Step 3 artifact missing"
+scores_complete || die "Step 3 labels are missing or incomplete"
 
 PIDS=()
 if ! skip_if_complete "$ARTIFACTS/emb_identity.npy" "$ARTIFACTS/emb_work.npy" "$ARTIFACTS/emb_skills.npy" "$ARTIFACTS/jd_embedding.npy" "$ARTIFACTS/jd_skills_embedding.npy" "$ARTIFACTS/candidate_ids.json"; then

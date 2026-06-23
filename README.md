@@ -17,7 +17,7 @@ cp .env.example .env
 bash precompute/run_all.sh --candidates ./data/candidates.jsonl
 ```
 
-The LLM scoring stage can take several minutes because it submits/retrieves the stratified oracle-label batch. `--resume` safely skips complete stages, and `--skip-llm` requires an existing score artifact.
+The LLM scoring stage can take several minutes. Featherless and other OpenAI-compatible providers score requests immediately and persist each result; Anthropic may submit/retrieve an asynchronous batch. `--resume` safely skips completed labels, and `--skip-llm` requires an existing score artifact.
 
 For API-free integration testing only, run `bash precompute/run_all.sh --offline-fixture --candidates ./data/candidates.jsonl --artifacts ./artifacts/offline_full`. Its JD and oracle labels are deterministic fixtures and must not be used for a live submission.
 
@@ -140,11 +140,18 @@ Non-secret knobs live in `config/pipeline_config.yaml`. API keys and provider se
 
 | Provider | Use | Selection |
 |---|---|---|
+| Featherless | Recommended high-quality open-weight oracle; immediate resumable scoring | `PROVIDER=featherless` |
 | Anthropic | Native asynchronous batch scoring | `PROVIDER=anthropic` |
 | OpenRouter | OpenAI-compatible immediate scoring | `PROVIDER=openrouter` |
 | AI/ML API | OpenAI-compatible immediate scoring | `PROVIDER=aiml` |
 
 The ranking command does not instantiate or contact any of these providers.
+
+### Featherless model allocation
+
+The default Featherless configuration uses `openai/gpt-oss-120b` for both the one-off JD parse and the 2,000-candidate oracle-label stage. This deliberately prioritizes label quality over precompute cost. The local MiniLM embeddings, feature extraction, LightGBM model, and runtime ranking do not make LLM calls. If credits become constrained, set either `jd_model` or `scoring_model` in `config/pipeline_config.yaml` to `openai/gpt-oss-20b` manually; the pipeline never downgrades models automatically.
+
+Add `FEATHERLESS_API_KEY` to `.env`, then first run a JD parse and `python precompute/step3_llm_score.py --limit 20 --resume` before the complete precompute job. Afterwards, `bash precompute/run_all.sh --resume` detects that the oracle labels are partial and scores the remaining sample rather than training on the smoke-test subset. Featherless calls use OpenAI-compatible chat completions and cap concurrent 120B requests at four to reduce rate-limit pressure.
 
 ## Demo Sandbox
 
