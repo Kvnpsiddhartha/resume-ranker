@@ -283,6 +283,12 @@ assert len(FEATURE_NAMES) == 58, (
     f"FEATURE_NAMES must have exactly 58 entries; got {len(FEATURE_NAMES)}"
 )
 
+# Runtime contract: LLM-derived fields are available only for the scored
+# training sample, not the entire 100K candidate pool. They remain useful
+# audit fields in llm_scores.jsonl, but must not enter the served model.
+MODEL_FEATURE_NAMES: list[str] = [name for name in FEATURE_NAMES if not name.startswith("llm_")]
+assert len(MODEL_FEATURE_NAMES) == 53
+
 
 # ---------------------------------------------------------------------------
 # Smoke test

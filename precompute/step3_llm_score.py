@@ -252,6 +252,35 @@ def _save_results(results: list[BatchResult] | list[dict[str, Any]], path: Path)
     return len(records)
 
 
+def _mock_oracle_record(candidate: dict[str, Any]) -> dict[str, Any]:
+    """Deterministic test-only label generator for offline pipeline verification."""
+    profile = _mapping(candidate.get("profile"))
+    skills = candidate.get("skills") if isinstance(candidate.get("skills"), list) else []
+    career = candidate.get("career_history") if isinstance(candidate.get("career_history"), list) else []
+    title = _text(profile.get("current_title")).lower()
+    corpus = " ".join(_text(job.get("description")) for job in career if isinstance(job, dict)).lower()
+    skill_names = {_text(skill.get("name")).lower() for skill in skills if isinstance(skill, dict)}
+    relevant = ("embedding", "retrieval", "vector", "ranking", "search", "faiss", "qdrant", "elasticsearch", "pytorch", "ndcg", "mrr")
+    hits = sum(token in corpus or any(token in skill for skill in skill_names) for token in relevant)
+    production = [token for token in ("deployed", "production", "scale", "latency", "a/b test", "evaluation") if token in corpus]
+    score = 8 + min(55, hits * 6) + min(18, len(production) * 4)
+    if any(token in title for token in ("ml", "ai", "nlp", "data scientist")):
+        score += 15
+    if 5 <= _number(profile.get("years_of_experience")) <= 9:
+        score += 4
+    consulting_only = bool(career) and all("consult" in _text(job.get("company")).lower() or _text(job.get("company")).lower() in {"tcs", "infosys", "wipro", "accenture", "cognizant", "capgemini"} for job in career if isinstance(job, dict))
+    disqualified = consulting_only or ("research" in corpus and not production)
+    if disqualified:
+        score = min(score, 15)
+    score = int(max(0, min(100, score)))
+    return {"candidate_id": str(candidate["candidate_id"]), "score": score, "tier": max(1, min(5, 5 - score // 20)),
+            "key_strength": "deterministic offline fixture score", "key_concern": "offline fixture label; not an LLM assessment",
+            "disqualifier_triggered": disqualified, "disqualifier_reason": "consulting-only or research-only fixture signal" if disqualified else None,
+            "production_signals_found": production, "is_keyword_stuffer": False,
+            "shipper_vs_researcher": "researcher" if "research" in corpus and not production else "shipper",
+            "career_description_quality": 3, "parse_error": False, "label_source": "offline_fixture"}
+
+
 def load_candidates_streaming(path: Path) -> Iterator[dict[str, Any]]:
     opener = gzip.open if path.suffix == ".gz" else open
     with opener(path, "rt", encoding="utf-8", errors="replace") as source:  # type: ignore[arg-type]
@@ -284,6 +313,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--no-batch", action="store_true", help="Use immediate provider batch completion instead of Anthropic Message Batches.")
     parser.add_argument("--resume", action="store_true", help="Skip candidate IDs already persisted to llm_scores.jsonl.")
     parser.add_argument("--force", action="store_true", help="Allow replacing an existing Anthropic batch manifest (may submit duplicates).")
+    parser.add_argument("--mock", action="store_true", help="Write deterministic test-only oracle labels without an API call.")
     return parser.parse_args(argv)
 
 
@@ -308,6 +338,10 @@ async def async_main(argv: list[str] | None = None) -> int:
                   if candidate.get("candidate_id") in sample_ids and candidate.get("candidate_id") not in already_scored]
     if not candidates:
         logger.info("No candidates require scoring", sample_size=len(sample_ids), already_scored=len(already_scored))
+        return 0
+    if args.mock:
+        saved = _save_results([_mock_oracle_record(candidate) for candidate in candidates], scores_path)
+        logger.warning("Wrote test-only offline fixture labels; do not use as live oracle results", submitted=len(candidates), saved=saved)
         return 0
     provider_cfg = dict(pipeline_cfg["pipeline"]["llm_scoring"])
     if args.provider:

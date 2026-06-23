@@ -22,6 +22,13 @@ Public API
 
 from __future__ import annotations
 
+if __name__ == "__main__":
+    import sys
+    from pathlib import Path as _BootPath
+    _repo_root = str(_BootPath(__file__).resolve().parents[2])
+    if _repo_root not in sys.path:
+        sys.path.insert(0, _repo_root)
+
 import re
 from datetime import date, datetime
 from typing import Optional

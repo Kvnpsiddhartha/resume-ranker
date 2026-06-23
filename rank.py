@@ -24,7 +24,7 @@ import numpy as np
 from loguru import logger
 
 from config.settings import configure_logging, pipeline_cfg
-from core.features.constants import FEATURE_NAMES, LLM_FEATURE_DEFAULTS
+from core.features.constants import MODEL_FEATURE_NAMES
 from core.honeypot.detector import load_honeypot_ids
 from core.reasoning.generator import generate_reasoning_batch
 
@@ -77,7 +77,7 @@ def load_artifacts(artifacts_dir: Path) -> dict[str, Any]:
         feature_lookup[record["id"]] = record["features"]
     model = lgb.Booster(model_file=str(artifacts_dir / "lgbm_ranker.txt"))
     feature_names = model.feature_name()
-    if len(feature_names) != len(set(feature_names)) or set(feature_names) != set(FEATURE_NAMES):
+    if len(feature_names) != len(set(feature_names)) or set(feature_names) != set(MODEL_FEATURE_NAMES):
         raise ValueError("Model feature names do not match the canonical feature contract; retrain Step 6 artifacts together")
     emb_identity = np.load(artifacts_dir / "emb_identity.npy", mmap_mode="r")
     emb_work = np.load(artifacts_dir / "emb_work.npy", mmap_mode="r")
@@ -115,8 +115,6 @@ def compute_scores(artifacts: dict[str, Any], ranking_cfg: dict[str, Any]) -> li
                 row.append(float(sim_work[index]))
             elif feature_name == "sim_skills":
                 row.append(float(sim_skills[index]))
-            elif feature_name in LLM_FEATURE_DEFAULTS:
-                row.append(_safe_float(feature_values.get(feature_name, LLM_FEATURE_DEFAULTS[feature_name])))
             else:
                 row.append(_safe_float(feature_values.get(feature_name)))
         candidate_ids.append(candidate_id)
@@ -211,14 +209,20 @@ def write_submission(top_100: list[dict[str, Any]], reasoning_map: dict[str, str
     with out_path.open("w", newline="", encoding="utf-8") as output:
         writer = csv.writer(output)
         writer.writerow(["candidate_id", "rank", "score", "reasoning"])
-        previous_score = 1.0
+        # MMR can intentionally reorder candidates with near-identical raw
+        # scores. Reserve a visible epsilon ladder so the official validator's
+        # deterministic tie-break rule is satisfied without undoing MMR order.
+        epsilon = 1e-8
+        previous_score = 1.0 + epsilon
         for rank, result in enumerate(ordered, start=1):
             candidate_id = result["id"]
             fallback = f"Candidate {candidate_id} evaluated using profile and role-alignment signals."
             reasoning = reasoning_map.get(candidate_id, fallback).strip() or fallback
-            normalized_score = min(previous_score, min(1.0, max(0.0, float(result["score"]) / denominator)))
+            raw_normalized = min(1.0, max(0.0, float(result["score"]) / denominator))
+            floor = epsilon * (len(ordered) - rank)
+            normalized_score = max(floor, min(raw_normalized, previous_score - epsilon))
             previous_score = normalized_score
-            writer.writerow([candidate_id, rank, f"{normalized_score:.6f}", reasoning[:500]])
+            writer.writerow([candidate_id, rank, f"{normalized_score:.9f}", reasoning[:500]])
     logger.success("Submission written", path=str(out_path), rows=len(ordered))
 
 

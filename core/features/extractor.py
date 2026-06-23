@@ -37,6 +37,13 @@ Public API
 
 from __future__ import annotations
 
+if __name__ == "__main__":
+    import sys
+    from pathlib import Path as _BootPath
+    _repo_root = str(_BootPath(__file__).resolve().parents[2])
+    if _repo_root not in sys.path:
+        sys.path.insert(0, _repo_root)
+
 from datetime import date
 from typing import Any, Optional
 
@@ -63,6 +70,11 @@ from core.features.utils import (
     tenure_stats,
     title_is_ai,
     yoe_distance,
+)
+from core.honeypot.detector import (
+    check_expert_overload,
+    check_impossible_tenure,
+    check_zero_duration_expert,
 )
 
 # ---------------------------------------------------------------------------
@@ -629,29 +641,13 @@ def _extract_honeypot_flags(
     zero_duration_expert_min = cfg.get("zero_duration_expert_min", 3)
     impossible_tenure_tolerance_months = cfg.get("impossible_tenure_tolerance_months", 6)
 
-    expert_count = sum(1 for s in skills if (s.get("proficiency") or "").lower() == "expert")
-    expert_overload = expert_count >= expert_overload_threshold
-
-    zero_expert_skills_count = sum(
-        1 for s in skills
-        if (s.get("proficiency") or "").lower() in ("advanced", "expert")
-        and float(s.get("duration_months") or 0) == 0
+    expert_overload, _ = check_expert_overload(skills, int(expert_overload_threshold))
+    zero_expert_skills_flag, zero_expert_skills_count = check_zero_duration_expert(
+        skills, int(zero_duration_expert_min)
     )
-    zero_expert_skills_flag = zero_expert_skills_count >= zero_duration_expert_min
-
-    impossible_tenure = False
-    for entry in career_history or []:
-        if not entry.get("is_current"):
-            continue
-        start = safe_parse_date(entry.get("start_date"))
-        if start is None:
-            continue
-        claimed_months = float(entry.get("duration_months") or 0)
-        elapsed_days = (today - start).days
-        elapsed_months = elapsed_days / 30.4375  # average days/month
-        if claimed_months > elapsed_months + impossible_tenure_tolerance_months:
-            impossible_tenure = True
-            break
+    impossible_tenure, _ = check_impossible_tenure(
+        career_history, today, int(impossible_tenure_tolerance_months)
+    )
 
     is_honeypot = expert_overload or zero_expert_skills_flag or impossible_tenure
 

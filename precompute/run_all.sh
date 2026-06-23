@@ -10,6 +10,7 @@ CANDIDATES="${CANDIDATES:-./data/candidates.jsonl}"
 ARTIFACTS="${ARTIFACTS:-./artifacts}"
 SKIP_LLM=false
 RESUME=false
+OFFLINE_FIXTURE=false
 
 usage() {
   cat <<'EOF'
@@ -20,6 +21,7 @@ Options:
   --artifacts PATH   Artifact output directory (default: artifacts)
   --skip-llm         Require existing llm_scores.jsonl; do not submit/retrieve LLM work
   --resume           Skip only fully completed steps
+  --offline-fixture  Use deterministic test-only JD/oracle fixtures; no LLM API calls
   -h, --help         Show this help
 EOF
 }
@@ -35,6 +37,7 @@ while [[ $# -gt 0 ]]; do
     --artifacts) [[ $# -ge 2 ]] || die "--artifacts requires a path"; ARTIFACTS="$2"; shift 2 ;;
     --skip-llm) SKIP_LLM=true; shift ;;
     --resume) RESUME=true; shift ;;
+    --offline-fixture) OFFLINE_FIXTURE=true; shift ;;
     -h|--help) usage; exit 0 ;;
     *) usage >&2; die "Unknown argument: $1" ;;
   esac
@@ -55,7 +58,11 @@ skip_if_complete() {
 }
 
 if ! skip_if_complete "$ARTIFACTS/jd_structure.json" "$ARTIFACTS/jd_embedding_text.txt" "$ARTIFACTS/jd_skills_embedding_text.txt"; then
-  run_step "Step 1: parsing job description" "$PYTHON_BIN" precompute/step1_parse_jd.py --jd data/job_description.txt --out-dir "$ARTIFACTS"
+  if [[ "$OFFLINE_FIXTURE" == true ]]; then
+    run_step "Step 1: writing mock JD fixture" "$PYTHON_BIN" precompute/step1_parse_jd.py --mock --out-dir "$ARTIFACTS"
+  else
+    run_step "Step 1: parsing job description" "$PYTHON_BIN" precompute/step1_parse_jd.py --jd data/job_description.txt --out-dir "$ARTIFACTS"
+  fi
 fi
 require_files "$ARTIFACTS/jd_structure.json" "$ARTIFACTS/jd_embedding_text.txt" "$ARTIFACTS/jd_skills_embedding_text.txt" || die "Step 1 artifacts missing"
 
@@ -71,7 +78,11 @@ elif ! { [[ "$RESUME" == true ]] && require_files "$ARTIFACTS/llm_scores.jsonl";
   if [[ -f "$ARTIFACTS/batch_ids.json" || -f "$ARTIFACTS/batch_id.txt" ]]; then
     info "Found existing LLM batch manifest; retrieving rather than submitting duplicates"
   else
-    run_step "Step 3: submitting LLM oracle scoring" "$PYTHON_BIN" precompute/step3_llm_score.py --candidates "$CANDIDATES" --sample-ids "$ARTIFACTS/scoring_sample_ids.json" --jd-structure "$ARTIFACTS/jd_structure.json" --out-dir "$ARTIFACTS" --resume
+    if [[ "$OFFLINE_FIXTURE" == true ]]; then
+      run_step "Step 3: writing mock oracle labels" "$PYTHON_BIN" precompute/step3_llm_score.py --mock --candidates "$CANDIDATES" --sample-ids "$ARTIFACTS/scoring_sample_ids.json" --jd-structure "$ARTIFACTS/jd_structure.json" --out-dir "$ARTIFACTS" --resume
+    else
+      run_step "Step 3: submitting LLM oracle scoring" "$PYTHON_BIN" precompute/step3_llm_score.py --candidates "$CANDIDATES" --sample-ids "$ARTIFACTS/scoring_sample_ids.json" --jd-structure "$ARTIFACTS/jd_structure.json" --out-dir "$ARTIFACTS" --resume
+    fi
   fi
   if [[ -f "$ARTIFACTS/batch_ids.json" || -f "$ARTIFACTS/batch_id.txt" ]]; then
     run_step "Step 3b: retrieving LLM batch results" "$PYTHON_BIN" precompute/step3b_retrieve_batch.py --out-dir "$ARTIFACTS"

@@ -22,7 +22,7 @@ import numpy as np
 from loguru import logger
 
 from config.settings import configure_logging, pipeline_cfg
-from core.features.constants import FEATURE_NAMES
+from core.features.constants import MODEL_FEATURE_NAMES
 
 
 _MIN_TRAINING_SAMPLES = 500
@@ -127,7 +127,7 @@ def build_training_dataset(
         }
         full_features = {**features, **semantic, **_llm_meta_features(oracle)}
         row: list[float] = []
-        for feature_name in FEATURE_NAMES:
+        for feature_name in MODEL_FEATURE_NAMES:
             raw_value = full_features.get(feature_name, 0.0)
             value = _as_float(raw_value)
             if value == 0.0 and raw_value not in (0, 0.0, False, None, "0", "0.0"):
@@ -140,13 +140,13 @@ def build_training_dataset(
         labels.append(score)
         cids_used.append(candidate_id)
     if not rows:
-        return np.empty((0, len(FEATURE_NAMES)), dtype=np.float32), np.empty(0, dtype=np.float32), list(FEATURE_NAMES), []
+        return np.empty((0, len(MODEL_FEATURE_NAMES)), dtype=np.float32), np.empty(0, dtype=np.float32), list(MODEL_FEATURE_NAMES), []
     X = np.asarray(rows, dtype=np.float32)
     y = np.asarray(labels, dtype=np.float32)
     if invalid_values:
         logger.warning("Replaced non-finite or non-numeric feature values with zero", count=invalid_values)
     logger.info("Training dataset built", samples=len(X), features=X.shape[1], min_score=float(y.min()), mean_score=round(float(y.mean()), 2), max_score=float(y.max()), zero_scored=int((y == 0).sum()))
-    return X, y, list(FEATURE_NAMES), cids_used
+    return X, y, list(MODEL_FEATURE_NAMES), cids_used
 
 
 def train_lgbm(X: np.ndarray, y: np.ndarray, feature_names: list[str], lgbm_cfg: dict[str, Any], seed: int = 42) -> tuple[Any, dict[str, Any]]:
@@ -267,8 +267,10 @@ def main(argv: list[str] | None = None) -> int:
             if os.path.exists(temporary_model):
                 os.unlink(temporary_model)
         importance = log_and_save_feature_importance(model, feature_names, args.artifacts, plot=args.plot)
+        label_source = "offline_fixture" if scores and all(record.get("label_source") == "offline_fixture" for record in scores.values()) else "live_oracle"
         _atomic_json(args.artifacts / "training_report.json", {"metrics": metrics, "hyperparams": cfg, "feature_names": feature_names,
                                                                   "n_llm_scores": len(scores), "n_training_samples": len(X), "seed": args.seed,
+                                                                  "label_source": label_source,
                                                                   "top_features": list(importance.items())[:20]})
         predictions = model.predict(X, num_iteration=model.best_iteration)
         logger.info("Top training predictions", top=[{"candidate_id": cids[int(index)], "prediction": round(float(predictions[int(index)]), 2), "label": float(y[int(index)])}

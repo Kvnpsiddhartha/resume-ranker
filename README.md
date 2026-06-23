@@ -19,6 +19,8 @@ bash precompute/run_all.sh --candidates ./data/candidates.jsonl
 
 The LLM scoring stage can take several minutes because it submits/retrieves the stratified oracle-label batch. `--resume` safely skips complete stages, and `--skip-llm` requires an existing score artifact.
 
+For API-free integration testing only, run `bash precompute/run_all.sh --offline-fixture --candidates ./data/candidates.jsonl --artifacts ./artifacts/offline_full`. Its JD and oracle labels are deterministic fixtures and must not be used for a live submission.
+
 ### Phase 2: Ranking
 
 This is the command reproduced by judges. It uses no network calls.

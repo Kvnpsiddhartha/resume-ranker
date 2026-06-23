@@ -118,11 +118,17 @@ class RedrobSignals(BaseModel):
     verified_phone: bool
     linkedin_connected: bool
 
-    @field_validator("recruiter_response_rate", "interview_completion_rate", "profile_completeness_score")
+    @field_validator("recruiter_response_rate", "interview_completion_rate")
     @classmethod
     def _clamp_rate(cls, v: float) -> float:
         """Rates are [0, 1]; clamp to guard against data quirks."""
         return max(0.0, min(1.0, v))
+
+    @field_validator("profile_completeness_score")
+    @classmethod
+    def _clamp_profile_completeness(cls, v: float) -> float:
+        """The source schema documents completeness as a percentage, [0, 100]."""
+        return max(0.0, min(100.0, v))
 
 
 # ---------------------------------------------------------------------------
@@ -278,7 +284,7 @@ def _smoke_test() -> None:
         "certifications": [],
         "languages": [{"language": "English", "proficiency": "native"}],
         "redrob_signals": {
-            "profile_completeness_score": 0.92,
+            "profile_completeness_score": 92.0,
             "signup_date": "2023-01-15",
             "last_active_date": "2024-11-01",
             "open_to_work_flag": True,
@@ -309,6 +315,7 @@ def _smoke_test() -> None:
     assert len(profile.skills) == 2
     assert len(profile.advanced_expert_skills) == 2
     assert profile.current_role is not None
+    assert profile.redrob_signals.profile_completeness_score == 92.0
     print(f"candidate_id           = {profile.candidate_id}")
     print(f"advanced+expert skills = {[s.name for s in profile.advanced_expert_skills]}")
     print(f"current_role.title     = {profile.current_role.title!r}")

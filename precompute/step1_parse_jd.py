@@ -848,6 +848,11 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         help="Run offline self-test using a mock provider (no API key required)",
     )
     parser.add_argument(
+        "--mock",
+        action="store_true",
+        help="Write deterministic test-only JD artifacts without an LLM API call.",
+    )
+    parser.add_argument(
         "--log-format",
         choices=["json", "text"],
         default=None,
@@ -895,6 +900,29 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as exc:
             logger.exception(f"Smoke test raised unexpected error: {exc}")
             return 1
+
+    if args.mock:
+        fixture = {
+            "role_summary": "Senior AI Engineer for production ranking, retrieval, and matching systems.",
+            "ideal_candidate_description": "Product-minded ML engineer with applied retrieval, ranking, and evaluation experience.",
+            "hard_requirements": ["production embeddings and retrieval", "vector search", "strong python", "ranking evaluation"],
+            "soft_requirements": ["learning to rank", "LLM fine-tuning"],
+            "explicit_disqualifiers": ["consulting-only background", "pure research without production deployment"],
+            "implicit_disqualifiers": ["keyword-only AI experience"],
+            "key_skills_ranked": ["embeddings", "vector search", "python", "information retrieval", "ranking", "ndcg", "faiss", "pytorch"],
+            "company_type_signal": "product",
+            "location_preference": {"preferred": ["pune", "noida"], "acceptable": ["hyderabad", "mumbai", "delhi ncr", "bangalore"], "hard_exclude": []},
+            "experience_range": {"min_years": 4, "max_years": 12, "sweet_spot": [5, 9]},
+            "cultural_signals": ["shipper", "product minded"],
+            "shipper_vs_researcher": "shipper",
+        }
+        jd = JDStructure.model_validate(fixture)
+        args.out_dir.mkdir(parents=True, exist_ok=True)
+        (args.out_dir / "jd_structure.json").write_text(jd.model_dump_json(indent=2) + "\n", encoding="utf-8")
+        (args.out_dir / "jd_embedding_text.txt").write_text(build_jd_embedding_text(jd), encoding="utf-8")
+        (args.out_dir / "jd_skills_embedding_text.txt").write_text(build_jd_skills_embedding_text(jd), encoding="utf-8")
+        logger.warning("Wrote test-only mock JD artifacts; do not use for live submission labels", out_dir=str(args.out_dir))
+        return 0
 
     # ------------------------------------------------------------------
     # Normal / dry-run mode

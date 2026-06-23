@@ -114,11 +114,18 @@ def check_artifacts(artifacts_dir: Path, expected_candidates: int | None = 100_0
         errors.append(f"FORMAT ERROR: llm_scores.jsonl has {malformed_scores} malformed record(s)")
     try:
         import lightgbm as lgb
+        from core.features.constants import MODEL_FEATURE_NAMES
         model = lgb.Booster(model_file=str(artifacts_dir / "lgbm_ranker.txt"))
-        if len(model.feature_name()) != 58:
-            errors.append(f"MODEL FEATURE COUNT ERROR: {len(model.feature_name())}, expected 58")
+        if model.feature_name() != MODEL_FEATURE_NAMES:
+            errors.append("MODEL FEATURE CONTRACT ERROR: feature names/order do not match the 53-feature runtime contract")
     except Exception as exc:  # model-library errors vary by supported LightGBM version
         errors.append(f"MODEL LOAD ERROR: {exc}")
+    report_path = artifacts_dir / "training_report.json"
+    if report_path.is_file():
+        report = _load_json(report_path, errors)
+        source = report.get("label_source") if isinstance(report, dict) else None
+        if source not in {"live_oracle", "offline_fixture"}:
+            errors.append("TRAINING REPORT ERROR: label_source must be live_oracle or offline_fixture")
     return errors
 
 
