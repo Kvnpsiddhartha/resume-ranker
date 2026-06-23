@@ -12,3 +12,4 @@ Execution order
 5. ``step5_extract_features.py`` — Feature extraction
 6. ``step6_train_lgbm.py`` — Train the LightGBM ranking model
 """
+"""Offline precomputation stages and pipeline validation helpers."""

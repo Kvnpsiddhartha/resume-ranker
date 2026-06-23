@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Redrob Ranker — dependency-aware, resumable precompute orchestration.
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
+
+PYTHON_BIN="${PYTHON_BIN:-python3}"
+CANDIDATES="${CANDIDATES:-./data/candidates.jsonl}"
+ARTIFACTS="${ARTIFACTS:-./artifacts}"
+SKIP_LLM=false
+RESUME=false
+
+usage() {
+  cat <<'EOF'
+Usage: bash precompute/run_all.sh [options]
+
+Options:
+  --candidates PATH  Candidate JSONL or JSONL.GZ input (default: data/candidates.jsonl)
+  --artifacts PATH   Artifact output directory (default: artifacts)
+  --skip-llm         Require existing llm_scores.jsonl; do not submit/retrieve LLM work
+  --resume           Skip only fully completed steps
+  -h, --help         Show this help
+EOF
+}
+
+info() { printf '[INFO] %s\n' "$*"; }
+warn() { printf '[WARN] %s\n' "$*" >&2; }
+die() { printf '[ERROR] %s\n' "$*" >&2; exit 1; }
+require_files() { local path; for path in "$@"; do [[ -s "$path" ]] || return 1; done; }
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --candidates) [[ $# -ge 2 ]] || die "--candidates requires a path"; CANDIDATES="$2"; shift 2 ;;
+    --artifacts) [[ $# -ge 2 ]] || die "--artifacts requires a path"; ARTIFACTS="$2"; shift 2 ;;
+    --skip-llm) SKIP_LLM=true; shift ;;
+    --resume) RESUME=true; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage >&2; die "Unknown argument: $1" ;;
+  esac
+done
+
+command -v "$PYTHON_BIN" >/dev/null 2>&1 || die "Python executable not found: $PYTHON_BIN"
+"$PYTHON_BIN" -c 'import lightgbm, sentence_transformers, numpy, loguru, tqdm' >/dev/null 2>&1 || die "Dependencies missing. Install requirements.txt first."
+[[ -f "$CANDIDATES" ]] || die "Candidates file not found: $CANDIDATES"
+[[ -f "data/job_description.txt" ]] || die "Job description not found: data/job_description.txt"
+[[ -f ".env" ]] || warn ".env not found; using environment variables only"
+mkdir -p "$ARTIFACTS"
+
+run_step() { info "$1"; shift; "$@"; }
+skip_if_complete() {
+  [[ "$RESUME" == true ]] || return 1
+  if require_files "$@"; then info "Skipping completed step (--resume)"; return 0; fi
+  return 1
+}
+
+if ! skip_if_complete "$ARTIFACTS/jd_structure.json" "$ARTIFACTS/jd_embedding_text.txt" "$ARTIFACTS/jd_skills_embedding_text.txt"; then
+  run_step "Step 1: parsing job description" "$PYTHON_BIN" precompute/step1_parse_jd.py --jd data/job_description.txt --out-dir "$ARTIFACTS"
+fi
+require_files "$ARTIFACTS/jd_structure.json" "$ARTIFACTS/jd_embedding_text.txt" "$ARTIFACTS/jd_skills_embedding_text.txt" || die "Step 1 artifacts missing"
+
+if ! skip_if_complete "$ARTIFACTS/scoring_sample_ids.json"; then
+  run_step "Step 2: stratified sampling" "$PYTHON_BIN" precompute/step2_stratified_sample.py --candidates "$CANDIDATES" --out-dir "$ARTIFACTS"
+fi
+require_files "$ARTIFACTS/scoring_sample_ids.json" || die "Step 2 artifact missing"
+
+if [[ "$SKIP_LLM" == true ]]; then
+  require_files "$ARTIFACTS/llm_scores.jsonl" || die "--skip-llm requires an existing llm_scores.jsonl"
+  info "Skipping LLM scoring by request"
+elif ! { [[ "$RESUME" == true ]] && require_files "$ARTIFACTS/llm_scores.jsonl"; }; then
+  if [[ -f "$ARTIFACTS/batch_ids.json" || -f "$ARTIFACTS/batch_id.txt" ]]; then
+    info "Found existing LLM batch manifest; retrieving rather than submitting duplicates"
+  else
+    run_step "Step 3: submitting LLM oracle scoring" "$PYTHON_BIN" precompute/step3_llm_score.py --candidates "$CANDIDATES" --sample-ids "$ARTIFACTS/scoring_sample_ids.json" --jd-structure "$ARTIFACTS/jd_structure.json" --out-dir "$ARTIFACTS" --resume
+  fi
+  if [[ -f "$ARTIFACTS/batch_ids.json" || -f "$ARTIFACTS/batch_id.txt" ]]; then
+    run_step "Step 3b: retrieving LLM batch results" "$PYTHON_BIN" precompute/step3b_retrieve_batch.py --out-dir "$ARTIFACTS"
+  fi
+fi
+require_files "$ARTIFACTS/llm_scores.jsonl" || die "Step 3 artifact missing"
+
+PIDS=()
+if ! skip_if_complete "$ARTIFACTS/emb_identity.npy" "$ARTIFACTS/emb_work.npy" "$ARTIFACTS/emb_skills.npy" "$ARTIFACTS/jd_embedding.npy" "$ARTIFACTS/jd_skills_embedding.npy" "$ARTIFACTS/candidate_ids.json"; then
+  info "Launching Step 4 embeddings in background"
+  "$PYTHON_BIN" precompute/step4_embed.py --candidates "$CANDIDATES" --out-dir "$ARTIFACTS" >"$ARTIFACTS/step4.log" 2>&1 & PIDS+=("$!")
+fi
+if ! skip_if_complete "$ARTIFACTS/all_features.pkl" "$ARTIFACTS/honeypot_ids.txt"; then
+  info "Launching Step 5 feature extraction in background"
+  "$PYTHON_BIN" precompute/step5_extract_features.py --candidates "$CANDIDATES" --jd-structure "$ARTIFACTS/jd_structure.json" --out-dir "$ARTIFACTS" >"$ARTIFACTS/step5.log" 2>&1 & PIDS+=("$!")
+fi
+for pid in "${PIDS[@]}"; do wait "$pid" || die "Parallel step failed; inspect $ARTIFACTS/step4.log and $ARTIFACTS/step5.log"; done
+require_files "$ARTIFACTS/emb_work.npy" "$ARTIFACTS/all_features.pkl" "$ARTIFACTS/honeypot_ids.txt" || die "Steps 4/5 artifacts missing"
+
+if ! skip_if_complete "$ARTIFACTS/lgbm_ranker.txt" "$ARTIFACTS/training_report.json" "$ARTIFACTS/feature_importance.json"; then
+  run_step "Step 6: training LightGBM" "$PYTHON_BIN" precompute/step6_train_lgbm.py --artifacts "$ARTIFACTS"
+fi
+require_files "$ARTIFACTS/lgbm_ranker.txt" || die "Step 6 artifact missing"
+
+run_step "Validating final artifacts" "$PYTHON_BIN" precompute/check_artifacts.py --artifacts "$ARTIFACTS"
+info "Precompute complete. Next: $PYTHON_BIN rank.py --candidates $CANDIDATES"
