@@ -112,7 +112,17 @@ class JDStructure(BaseModel):
     @field_validator("key_skills_ranked", mode="before")
     @classmethod
     def _normalise_skills(cls, v: list) -> list[str]:
-        return [s.strip().lower() for s in v if isinstance(s, str) and s.strip()]
+        """Normalise and deduplicate skills while preserving priority order."""
+        seen: set[str] = set()
+        result: list[str] = []
+        for s in v:
+            if not isinstance(s, str):
+                continue
+            normalised = s.strip().lower()
+            if normalised and normalised not in seen:
+                seen.add(normalised)
+                result.append(normalised)
+        return result
 
 
 # ---------------------------------------------------------------------------
