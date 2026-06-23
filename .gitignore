@@ -55,16 +55,10 @@ data/candidates.jsonl
 data/*.jsonl
 data/*.csv
 
-# Pre-computed artifacts — large binaries, provide download link
+# Pre-computed artifacts — large binary outputs (JSON/TXT manifests remain trackable)
 artifacts/*.npy
 artifacts/*.pkl
 artifacts/lgbm_ranker.txt
-artifacts/candidate_ids.json
-artifacts/jd_structure.json
-artifacts/llm_scores.jsonl
-artifacts/scoring_sample_ids.json
-artifacts/honeypot_ids.txt
-artifacts/jd_embedding_text.txt
 
 # Submission output
 submission.csv
