@@ -151,7 +151,7 @@ The ranking command does not instantiate or contact any of these providers.
 
 The default Featherless configuration uses `openai/gpt-oss-120b` for both the one-off JD parse and the 2,000-candidate oracle-label stage. This deliberately prioritizes label quality over precompute cost. The local MiniLM embeddings, feature extraction, LightGBM model, and runtime ranking do not make LLM calls. If credits become constrained, set either `jd_model` or `scoring_model` in `config/pipeline_config.yaml` to `openai/gpt-oss-20b` manually; the pipeline never downgrades models automatically.
 
-Add `FEATHERLESS_API_KEY` to `.env`, then first run a JD parse and `python precompute/step3_llm_score.py --limit 20 --resume` before the complete precompute job. Afterwards, `bash precompute/run_all.sh --resume` detects that the oracle labels are partial and scores the remaining sample rather than training on the smoke-test subset. Featherless calls use OpenAI-compatible chat completions and cap concurrent 120B requests at four to reduce rate-limit pressure. Exact responses are cached locally in `artifacts/llm_cache/`, so rerunning the same model and prompt does not spend additional credits; delete that directory only when you deliberately want fresh labels.
+Add `FEATHERLESS_API_KEY` to `.env`, then first run a JD parse and `python precompute/step3_llm_score.py --limit 20 --resume` before the complete precompute job. Afterwards, `bash precompute/run_all.sh --resume` detects that the oracle labels are partial and scores the remaining sample rather than training on the smoke-test subset. Featherless calls use OpenAI-compatible chat completions and run two concurrent 120B requests on a four-unit Feather Pro Plus plan (the model costs two units per request). Exact responses are cached locally in `artifacts/llm_cache/`, so rerunning the same model and prompt does not spend additional credits; delete that directory only when you deliberately want fresh labels.
 
 ## Demo Sandbox
 
@@ -184,7 +184,7 @@ The codebase is organized by independently testable pipeline stages. Run the sta
 ### Operational notes
 
 - Treat `data/candidates.jsonl` as private input data. It is intentionally excluded from version control.
-- Step 1 reads the supplied `data/job_description.docx` directly by default; pass `--jd path/to/file.txt` or `--jd path/to/file.docx` to use another source. It never creates or overwrites a text conversion.
+- Step 1 reads the supplied `data/job_description.docx` directly by default; pass `--jd path/to/file.txt` or `--jd path/to/file.docx` to use another source. DOCX sources are converted in memory to semantic Markdown, retaining headings, lists, emphasis, and tables while ignoring visual-only formatting and images. It never creates or overwrites a text conversion.
 - Treat `.env` as secret material. Provider credentials are never loaded by `rank.py`.
 - Keep the generated JSON/TXT manifests alongside the binary artifacts when handing the project to a reviewer; they describe row order and model-feature compatibility.
 - Do not mix artifacts generated from different candidate-pool versions. `check_artifacts.py` and `rank.py` validate ID and shape alignment to catch this early.

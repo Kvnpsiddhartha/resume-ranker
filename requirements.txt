@@ -7,6 +7,8 @@
 # LLM providers
 anthropic>=0.40.0
 openai>=1.55.0              # used for OpenRouter + AIML (OpenAI-compat)
+mammoth>=1.12.0             # DOCX → semantic HTML for JD extraction
+markdownify>=1.2.2          # semantic HTML → Markdown for LLM prompts
 
 # Embeddings & ML
 sentence-transformers>=3.3.1

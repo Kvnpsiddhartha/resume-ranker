@@ -24,7 +24,9 @@ _RETRY_EXCEPTIONS = (
     openai.APITimeoutError,
     openai.InternalServerError,
 )
-_MAX_CONCURRENCY = 4
+# gpt-oss-120b consumes two Featherless concurrency units per request. A
+# Feather Pro Plus account with four units can therefore safely run two calls.
+_MAX_CONCURRENCY = 2
 
 
 def _build_retry(attempts: int, backoff: float):

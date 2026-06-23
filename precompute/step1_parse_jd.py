@@ -84,14 +84,8 @@ _DOCX_NAMESPACE: Final[dict[str, str]] = {
 }
 
 
-def load_jd_text(path: Path) -> str:
-    """Load a plain-text or DOCX job description without creating a copy."""
-    suffix = path.suffix.lower()
-    if suffix == ".txt":
-        return path.read_text(encoding="utf-8").strip()
-    if suffix != ".docx":
-        raise ValueError(f"Unsupported JD file type '{path.suffix}'. Use .txt or .docx.")
-
+def _extract_docx_plain_text(path: Path) -> str:
+    """Dependency-free DOCX text fallback, preserving paragraph boundaries only."""
     try:
         with zipfile.ZipFile(path) as document:
             root = ElementTree.fromstring(document.read("word/document.xml"))
@@ -104,6 +98,46 @@ def load_jd_text(path: Path) -> str:
         if text:
             paragraphs.append(text)
     return "\n\n".join(paragraphs).strip()
+
+
+def _extract_docx_markdown(path: Path) -> str:
+    """Convert semantic DOCX structure to compact Markdown for the LLM prompt."""
+    try:
+        import mammoth
+        from markdownify import markdownify
+    except ImportError:
+        logger.warning(
+            "DOCX semantic conversion dependencies are unavailable; falling back to plain text",
+            path=str(path),
+            hint="Install requirements.txt to preserve headings, lists, bold text, and tables.",
+        )
+        return _extract_docx_plain_text(path)
+
+    try:
+        with path.open("rb") as source:
+            result = mammoth.convert_to_html(source)
+    except OSError as exc:
+        raise ValueError(f"Unable to read DOCX job description '{path}': {exc}") from exc
+
+    for message in result.messages:
+        logger.warning("DOCX conversion warning", path=str(path), conversion_message=str(message))
+    markdown = markdownify(
+        result.value,
+        heading_style="ATX",
+        bullets="-",
+        strip=["img"],  # Images add tokens but do not contain usable JD requirements.
+    )
+    markdown = re.sub(r"\n{3,}", "\n\n", markdown).strip()
+    return markdown or _extract_docx_plain_text(path)
+
+
+def load_jd_text(path: Path) -> str:
+    """Load a text JD or turn a DOCX's semantic structure into Markdown."""
+    if path.suffix.lower() == ".txt":
+        return path.read_text(encoding="utf-8").strip()
+    if path.suffix.lower() == ".docx":
+        return _extract_docx_markdown(path)
+    raise ValueError(f"Unsupported JD file type '{path.suffix}'. Use .txt or .docx.")
 
 
 # ---------------------------------------------------------------------------

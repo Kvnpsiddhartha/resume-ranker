@@ -27,7 +27,7 @@ pipeline:
     batch_size: 50                      # Requests per API batch call (≤100 for Anthropic)
     retry_attempts: 3                   # Max retries on transient errors
     retry_backoff_seconds: 2.0          # Base backoff in seconds (exponential)
-    max_concurrency: 4                   # Featherless cap for gpt-oss-120b immediate calls
+    max_concurrency: 2                   # gpt-oss-120b costs 2 units; Feather Pro Plus allows 4 units
     response_cache_enabled: true         # Reuse exact prior provider responses on reruns
     response_cache_dir: "./artifacts/llm_cache"  # Private, local, and safe to delete to relabel
 

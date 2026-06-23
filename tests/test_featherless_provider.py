@@ -79,7 +79,7 @@ class FeatherlessProviderTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_batch_returns_item_errors_and_caps_concurrency(self):
         provider, _ = self._provider([])
-        self.assertEqual(provider._max_concurrency, 4)
+        self.assertEqual(provider._max_concurrency, 2)
 
         async def fake_complete(*, prompt, **_kwargs):
             if prompt == "bad":
@@ -101,7 +101,7 @@ class FeatherlessFactoryTests(unittest.TestCase):
         settings = Settings(provider="featherless", featherless_api_key="test-key")
         provider = get_provider(
             settings=settings,
-            cfg={"retry_attempts": 1, "retry_backoff_seconds": 0, "max_concurrency": 4},
+            cfg={"retry_attempts": 1, "retry_backoff_seconds": 0, "max_concurrency": 2},
             model="openai/gpt-oss-120b",
         )
         self.assertIsInstance(provider, FeatherlessProvider)
