@@ -1,0 +1,97 @@
+# =============================================================================
+# redrob-ranker — Pipeline Configuration
+# Non-secret, version-controlled tunable parameters.
+# Secrets (API keys, etc.) go in .env — never here.
+# =============================================================================
+
+pipeline:
+
+  # ---------------------------------------------------------------------------
+  # Embedding model settings (Phase 1 + Phase 2)
+  # ---------------------------------------------------------------------------
+  embedding_model: "all-MiniLM-L6-v2"   # HuggingFace sentence-transformer model
+  embedding_batch_size: 256              # Candidates per GPU/CPU batch during encode_batch()
+  embedding_device: "cpu"               # Force CPU; set "cuda" if GPU available
+
+  # ---------------------------------------------------------------------------
+  # LLM scoring (Phase 1 — precompute/step3_llm_score.py)
+  # ---------------------------------------------------------------------------
+  llm_scoring:
+    provider: "anthropic"               # anthropic | openrouter | aiml
+    model: "claude-sonnet-4-6"          # Model string; overridden per provider in .env
+    max_tokens: 512                     # Max tokens per LLM response
+    temperature: 0.0                    # 0.0 = deterministic / greedy
+    use_batch_api: true                 # Anthropic only: use Message Batches API (cheaper, async)
+    batch_size: 50                      # Requests per API batch call (≤100 for Anthropic)
+    retry_attempts: 3                   # Max retries on transient errors
+    retry_backoff_seconds: 2.0          # Base backoff in seconds (exponential)
+
+  # ---------------------------------------------------------------------------
+  # Stratified sample for LLM scoring (Phase 1 — step2_stratified_sample.py)
+  # ---------------------------------------------------------------------------
+  stratified_sample:
+    total: 2000                         # Total candidates to score via LLM
+    ai_tier_all: true                   # Include ALL ~994 AI-titled candidates
+    adjacent_count: 400                 # Random sample from adjacent-title bucket
+    seed: 42                            # Reproducibility seed
+
+  # ---------------------------------------------------------------------------
+  # LightGBM ranker (Phase 1 — step6_train_lgbm.py)
+  # ---------------------------------------------------------------------------
+  lightgbm:
+    num_boost_round: 800                # Maximum boosting rounds
+    early_stopping_rounds: 60          # Stop if no improvement for N rounds
+    learning_rate: 0.04                 # Shrinkage rate (lower = more rounds needed)
+    num_leaves: 63                      # Controls tree complexity (2^depth - 1 rule)
+    max_depth: 7                        # Cap tree depth to prevent overfitting
+    min_data_in_leaf: 15               # Min samples per leaf node
+    feature_fraction: 0.75             # Fraction of features per tree (column sampling)
+    bagging_fraction: 0.80             # Fraction of data per tree (row sampling)
+    bagging_freq: 5                     # Perform bagging every N rounds
+    lambda_l1: 0.2                      # L1 regularisation term
+    lambda_l2: 0.2                      # L2 regularisation term
+    val_split: 0.15                     # Fraction held out for validation
+    seed: 42                            # Reproducibility seed
+
+  # ---------------------------------------------------------------------------
+  # Runtime ranking ensemble + post-processing (Phase 2 — rank.py)
+  # ---------------------------------------------------------------------------
+  ranking:
+    # Behavioral ghost multiplier: penalises candidates with no platform activity
+    behavioral_ghost_multiplier: 0.3   # Multiplier applied to ghost candidates
+    behavioral_base: 0.5               # Baseline multiplier for all candidates
+    behavioral_avail_weight: 0.6       # Weight of availability signal in composite
+    behavioral_max: 1.1                # Cap on behavioral boost (prevents runaway)
+
+    # Maximal Marginal Relevance re-ranking (diversity pass)
+    mmr_enabled: true                  # Enable MMR re-ranking pass
+    mmr_lambda: 0.7                    # 1.0 = pure relevance; 0.0 = pure diversity
+    mmr_rerank_pool: 200               # Top-N pool to apply MMR over
+
+    # JD coverage quality gate
+    jd_coverage_threshold: 0.45       # Min cosine sim to JD embedding to be rankable
+
+    # Final ensemble score weights (must sum to 1.0)
+    ensemble_weights:
+      lgbm: 0.60                       # LightGBM pointwise score
+      sim_work: 0.25                   # Work-history ↔ JD cosine similarity
+      sim_skills: 0.10                 # Skills text ↔ JD cosine similarity
+      sim_identity: 0.05               # Identity text ↔ JD cosine similarity
+
+  # ---------------------------------------------------------------------------
+  # Honeypot detection (Phase 1 — step5_extract_features.py)
+  # ---------------------------------------------------------------------------
+  honeypot:
+    expert_overload_threshold: 8       # Flag if #expert skills > this
+    zero_duration_expert_min: 3        # Flag if ≥N expert skills have duration_months=0
+    impossible_tenure_tolerance_months: 6   # Allow overlap grace period (months)
+
+# ---------------------------------------------------------------------------
+# Filesystem paths (relative to repo root)
+# ---------------------------------------------------------------------------
+paths:
+  data_dir: "./data"
+  artifacts_dir: "./artifacts"
+  candidates_file: "./data/candidates.jsonl"
+  jd_file: "./data/job_description.txt"
+  submission_out: "./submission.csv"

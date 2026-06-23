@@ -1,0 +1,33 @@
+# =============================================================================
+# redrob-ranker — Python dependencies (pinned lower bounds)
+# Install: pip install -r requirements.txt
+# Python: 3.11+
+# =============================================================================
+
+# LLM providers
+anthropic>=0.40.0
+openai>=1.55.0              # used for OpenRouter + AIML (OpenAI-compat)
+
+# Embeddings & ML
+sentence-transformers>=3.3.1
+lightgbm>=4.5.0
+numpy>=1.26.0
+scikit-learn>=1.5.0
+
+# Data
+pandas>=2.2.0
+faiss-cpu>=1.9.0            # ANN search at runtime
+
+# Validation & config
+pydantic>=2.9.0
+pydantic-settings>=2.6.0
+pyyaml>=6.0.2
+python-dotenv>=1.0.0
+
+# Resilience & async
+tenacity>=9.0.0
+aiohttp>=3.10.0
+
+# Logging & UX
+loguru>=0.7.2
+tqdm>=4.66.0

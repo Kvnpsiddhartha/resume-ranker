@@ -1,0 +1,79 @@
+# =============================================================================
+# redrob-ranker .gitignore
+# =============================================================================
+
+# Secrets — never commit
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+*.whl
+MANIFEST
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Testing & coverage
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+*.lcov
+
+# Type checkers
+.mypy_cache/
+.dmypy.json
+.pytype/
+.pyre/
+pyrightconfig.json
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# Large data files — download separately
+data/candidates.jsonl
+data/*.jsonl
+data/*.csv
+
+# Pre-computed artifacts — large binaries, provide download link
+artifacts/*.npy
+artifacts/*.pkl
+artifacts/lgbm_ranker.txt
+artifacts/candidate_ids.json
+artifacts/jd_structure.json
+artifacts/llm_scores.jsonl
+artifacts/scoring_sample_ids.json
+artifacts/honeypot_ids.txt
+artifacts/jd_embedding_text.txt
+
+# Submission output
+submission.csv
+
+# Logs
+logs/
+*.log
+
+# Temporary / scratch
+sandbox/*.py
+tmp/
+.tmp/
