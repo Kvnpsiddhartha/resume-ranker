@@ -1,17 +1,17 @@
-team_name: "redrob-ai-ranker"
+team_name: "MeritWeave"
 
 primary_contact:
-  name: "TODO: team contact"
-  email: "TODO: contact email"
-  phone: "+91-XXXXXXXXXX"
+  name: "V.N.P.Siddhartha Kakaraparthy"
+  email: "siddharthakakarparthy@gmail.com"
+  phone: "7075452653"
 
 team_members:
-  - name: "TODO: team member"
-    email: "TODO: member email"
-    role: "ML Engineer / Team Lead"
+  - name: "V.N.P.Siddhartha Kakaraparthy"
+    email: "siddharthakakarparthy@gmail.com"
+    role: "Team Leader / ML Engineer"
 
-github_repo: "TODO: add repository URL before submission"
-sandbox_link: "TODO: deploy sandbox and add URL before submission"
+github_repo: "https://github.com/Kvnpsiddhartha/resume-ranker"
+sandbox_link: "https://siddharthakakaraparthy-meritweave.hf.space"
 reproduce_command: "python rank.py --candidates ./data/candidates.jsonl --out ./submission.csv"
 
 compute:
@@ -27,6 +27,7 @@ compute:
 
 ai_tools_used:
   - "Codex"
+  - "Claude"
 
 ai_usage_summary: |
   AI assistance supported architecture discussion, code review, and the explicit LLM

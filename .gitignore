@@ -20,7 +20,9 @@ MANIFEST
 
 # Virtual environments
 .venv/
+.venv-*/
 venv/
+venv-*/
 env/
 ENV/
 
@@ -43,6 +45,7 @@ pyrightconfig.json
 .idea/
 *.swp
 *.swo
+.~lock.*#
 .DS_Store
 Thumbs.db
 
@@ -69,9 +72,12 @@ logs/
 *.log
 
 # Temporary / scratch
-sandbox/*.py
+sandbox/test_upload_candidates_*.json
 tmp/
 .tmp/
 
+# Presentation collateral is not part of the reproducible ranker.
+assets/
+deliverables/
+
 prompts/
-artifacts/

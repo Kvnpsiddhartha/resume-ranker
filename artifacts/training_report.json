@@ -1,0 +1,168 @@
+{
+  "feature_names": [
+    "sim_identity",
+    "sim_work",
+    "sim_skills",
+    "yoe",
+    "yoe_distance",
+    "max_tenure_months",
+    "avg_tenure_months",
+    "num_jobs",
+    "total_career_months",
+    "title_chaser_flag",
+    "is_consulting_only",
+    "recent_consulting",
+    "has_product_experience",
+    "career_trajectory",
+    "prod_vocab_hits",
+    "research_hits",
+    "is_researcher_signal",
+    "total_skills",
+    "expert_count",
+    "advanced_plus_count",
+    "avg_skill_duration",
+    "lift_score",
+    "skill_corroboration",
+    "cluster_score",
+    "retrieval_cluster_hits",
+    "embedding_cluster_hits",
+    "eval_cluster_hits",
+    "relevant_assessment_score",
+    "has_relevant_assessment",
+    "best_edu_tier",
+    "has_cs_degree",
+    "cert_bonus",
+    "days_inactive",
+    "response_rate",
+    "notice_days",
+    "github_score",
+    "has_github",
+    "open_to_work",
+    "availability_composite",
+    "interview_completion",
+    "offer_acceptance",
+    "saved_by_recruiters_30d",
+    "profile_complete",
+    "is_ghost",
+    "signal_incoherence",
+    "in_preferred_city",
+    "in_acceptable_country",
+    "willing_to_relocate",
+    "location_score",
+    "expert_overload",
+    "zero_expert_skills",
+    "impossible_tenure",
+    "is_honeypot"
+  ],
+  "hyperparams": {
+    "bagging_fraction": 0.8,
+    "bagging_freq": 5,
+    "early_stopping_rounds": 60,
+    "feature_fraction": 0.75,
+    "lambda_l1": 0.2,
+    "lambda_l2": 0.2,
+    "learning_rate": 0.04,
+    "max_depth": 7,
+    "min_data_in_leaf": 15,
+    "num_boost_round": 800,
+    "num_leaves": 63,
+    "seed": 42,
+    "val_split": 0.15
+  },
+  "label_source": "live_oracle",
+  "metrics": {
+    "best_iteration": 121,
+    "n_features": 53,
+    "n_train": 1700,
+    "n_val": 300,
+    "val_mae": 5.133477628599629,
+    "val_pearson_correlation": 0.8261115976007507,
+    "val_rmse": 9.945199278771382,
+    "val_spearman_rank_correlation": 0.5319244576261696
+  },
+  "n_llm_scores": 2000,
+  "n_training_samples": 2000,
+  "seed": 42,
+  "top_features": [
+    [
+      "sim_work",
+      1152183.2557046413
+    ],
+    [
+      "location_score",
+      867415.3930068016
+    ],
+    [
+      "expert_count",
+      623373.5601520538
+    ],
+    [
+      "willing_to_relocate",
+      430908.79253578186
+    ],
+    [
+      "avg_skill_duration",
+      392185.64542484283
+    ],
+    [
+      "lift_score",
+      234271.31625911593
+    ],
+    [
+      "advanced_plus_count",
+      232948.18934488297
+    ],
+    [
+      "saved_by_recruiters_30d",
+      119621.84865665436
+    ],
+    [
+      "github_score",
+      110929.69025993347
+    ],
+    [
+      "profile_complete",
+      99341.71270507574
+    ],
+    [
+      "availability_composite",
+      96810.5663793087
+    ],
+    [
+      "yoe",
+      93479.93319225311
+    ],
+    [
+      "sim_identity",
+      84338.82335436344
+    ],
+    [
+      "sim_skills",
+      83182.49705588818
+    ],
+    [
+      "yoe_distance",
+      66431.17811918259
+    ],
+    [
+      "avg_tenure_months",
+      64265.38713060692
+    ],
+    [
+      "cert_bonus",
+      58523.02748298645
+    ],
+    [
+      "total_skills",
+      57617.66411823034
+    ],
+    [
+      "in_preferred_city",
+      57380.89665222168
+    ],
+    [
+      "total_career_months",
+      50191.591817855835
+    ]
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "total_candidates": 100000,
+  "total_sample": 2000,
+  "ai_candidates_in_pool": 994,
+  "ai_candidates_in_sample": 994,
+  "adjacent_candidates_in_pool": 10521,
+  "adjacent_in_sample": 400,
+  "rest_candidates_in_pool": 88485,
+  "rest_in_sample": 606,
+  "ai_sample_fraction": 0.497,
+  "requested_total": 2000,
+  "requested_adjacent_count": 400,
+  "seed": 42
+}
