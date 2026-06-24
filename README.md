@@ -1,14 +1,4 @@
----
-title: MeritWeave
-emoji: 🧶
-colorFrom: blue
-colorTo: purple
-sdk: docker
-app_port: 7860
-pinned: false
----
-
-# MeritWeave — Redrob Intelligent Candidate Ranker
+# MeritWeave — Intelligent Candidate Ranker
 
 > **Redrob Hackathon — Intelligent Candidate Discovery & Ranking Challenge**  
 > Two-phase AI pipeline: LightGBM + three-facet embeddings + LLM oracle labels.
@@ -204,25 +194,13 @@ The codebase is organized by independently testable pipeline stages. Run the sta
 
 ### Troubleshooting
 
-| Symptom                               | Likely cause                                    | Action                                                                       |
-| ------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------- |
-| `Missing required artifacts`          | Precomputation is incomplete or paths differ    | Run `python precompute/check_artifacts.py --artifacts ./artifacts`           |
-| LLM batch remains pending             | Provider batch processing is asynchronous       | Run `python precompute/step3b_retrieve_batch.py --out-dir ./artifacts` later |
-| Model feature mismatch                | Features/model came from different runs         | Re-run Step 6 against the current artifact set                               |
-| Embedding model load fails in Step 4  | MiniLM is not cached and network is unavailable | Pre-download it during precomputation, then rerun                            |
-| Sandbox model fails to load           | Hosted demo has no MiniLM cache                 | Allow model download in the demo environment or pre-bake the cache           |
-| Validator cannot find official module | Contest validator was not supplied locally      | Add the unmodified `validate_submission.py` to the repository root           |
-
-### Before submission
-
-```bash
-python precompute/check_artifacts.py --artifacts ./artifacts
-python rank.py --candidates ./data/candidates.jsonl --out ./submission.csv --offline
-python validate.py ./submission.csv --artifacts ./artifacts --candidates ./data/candidates.jsonl
-bash scripts/pre_submit_checklist.sh ./submission.csv
-```
-
-Review the warnings as well as errors. In particular, any honeypot in the output is worth investigating even when it remains below the disqualification threshold.
+| Symptom                              | Likely cause                                    | Action                                                                       |
+| ------------------------------------ | ----------------------------------------------- | ---------------------------------------------------------------------------- |
+| `Missing required artifacts`         | Precomputation is incomplete or paths differ    | Run `python precompute/check_artifacts.py --artifacts ./artifacts`           |
+| LLM batch remains pending            | Provider batch processing is asynchronous       | Run `python precompute/step3b_retrieve_batch.py --out-dir ./artifacts` later |
+| Model feature mismatch               | Features/model came from different runs         | Re-run Step 6 against the current artifact set                               |
+| Embedding model load fails in Step 4 | MiniLM is not cached and network is unavailable | Pre-download it during precomputation, then rerun                            |
+| Sandbox model fails to load          | Hosted demo has no MiniLM cache                 | Allow model download in the demo environment or pre-bake the cache           |
 
 ## AI Tools Declaration
 
