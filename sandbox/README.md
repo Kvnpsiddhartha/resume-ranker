@@ -9,4 +9,4 @@ streamlit run sandbox/app.py
 
 The deployed app bundles `data/sample_candidates.json` and `sandbox/sample_artifacts/` so organizers can run an artifact-backed sanity check without shipping the private 100K candidate pool.
 
-For a Hugging Face Streamlit Space, include this directory plus the required `core/`, `config/`, `rank.py`, `data/job_description.txt`, and `data/sample_candidates.json` files. The Docker image pre-downloads MiniLM so runtime stays offline.
+For a Hugging Face Streamlit Space, include this directory plus the required `core/`, `config/`, `rank.py`, `data/job_description.txt`, and `data/sample_candidates.json` files. Runtime stays offline because embeddings and features are precomputed in `sandbox/sample_artifacts/`.

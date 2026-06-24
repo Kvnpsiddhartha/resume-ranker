@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Interactive, local-only Streamlit demonstration of the candidate ranker."""
+"""Streamlit sandbox for the compact artifact-backed candidate ranker."""
 
 from __future__ import annotations
 

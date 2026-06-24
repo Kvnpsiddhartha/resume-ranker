@@ -167,7 +167,9 @@ def mmr_rerank(results: list[dict[str, Any]], emb_work: np.ndarray, top_k: int =
             best = max(remaining, key=lambda index: (lambda_ * relevance[index] - (1.0 - lambda_) * float(np.max(embeddings[index] @ embeddings[selected].T)), -index))
         selected.append(best)
         remaining.remove(best)
-    return selected + remaining
+    # Preserve every item in the supplied pool. MMR only diversifies the leading
+    # candidate window; candidates outside that window keep their score order.
+    return selected + remaining + list(range(pool_size, len(results)))
 
 
 def jd_coverage_score(candidate_work_emb: np.ndarray, jd_requirement_embs: np.ndarray, threshold: float = 0.45) -> float:

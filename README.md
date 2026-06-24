@@ -155,14 +155,14 @@ Add `FEATHERLESS_API_KEY` to `.env`, then first run a JD parse and `python preco
 
 ## Demo Sandbox
 
-The Streamlit sandbox demonstrates local work-facet embedding and structured-signal ranking over at most 100 candidates.
+The Streamlit sandbox demonstrates the artifact-backed runtime on a bundled sample. It uses `sandbox/sample_artifacts/`, a compact slice of the same precomputed embeddings/features and LightGBM model used by `rank.py`, so the hosted demo avoids shipping the private 100K candidate pool while still exercising the model-backed scoring path.
 
 ```bash
 pip install -r sandbox/requirements.txt
 streamlit run sandbox/app.py
 ```
 
-See [sandbox/README.md](sandbox/README.md) for deployment notes. Add a deployed Space URL to `submission_metadata.yaml` before final submission.
+See [sandbox/README.md](sandbox/README.md) for deployment notes. The deployed Space URL is recorded in `submission_metadata.yaml`.
 
 ## Project Structure
 
@@ -170,9 +170,9 @@ See [sandbox/README.md](sandbox/README.md) for deployment notes. Add a deployed 
 config/                 settings and non-secret pipeline configuration
 core/                   providers, schemas, features, embeddings, reasoning, honeypots
 precompute/             offline data, embedding, feature, and model stages
-artifacts/              generated model inputs/outputs (not all committed)
+artifacts/              generated full-pool model inputs/outputs (not all committed)
 data/                   JD plus private candidate pool
-sandbox/                Streamlit local demonstration
+sandbox/                Streamlit sample-artifact demonstration
 rank.py                 offline Phase 2 entrypoint
 validate.py             official-wrapper plus local submission checks
 ```
@@ -190,7 +190,7 @@ The codebase is organized by independently testable pipeline stages. Run the sta
 - Do not mix artifacts generated from different candidate-pool versions. `check_artifacts.py` and `rank.py` validate ID and shape alignment to catch this early.
 - If an LLM batch is pending, rerun the precompute orchestrator with `--resume`; it detects its manifest and retrieves rather than resubmits it.
 - The artifact checker expects the contest-sized 100K pool by default. Pass `--expected-candidates 0` only for intentional local fixture tests.
-- The sandbox is a demonstration path, not a replacement for the artifact-backed runtime ranker.
+- The sandbox is a small-sample demonstration path. Full-pool reproduction still uses `rank.py` with `./artifacts` and `data/candidates.jsonl`.
 
 ### Troubleshooting
 
@@ -200,7 +200,7 @@ The codebase is organized by independently testable pipeline stages. Run the sta
 | LLM batch remains pending            | Provider batch processing is asynchronous       | Run `python precompute/step3b_retrieve_batch.py --out-dir ./artifacts` later |
 | Model feature mismatch               | Features/model came from different runs         | Re-run Step 6 against the current artifact set                               |
 | Embedding model load fails in Step 4 | MiniLM is not cached and network is unavailable | Pre-download it during precomputation, then rerun                            |
-| Sandbox model fails to load          | Hosted demo has no MiniLM cache                 | Allow model download in the demo environment or pre-bake the cache           |
+| Sandbox runtime files are missing    | `sandbox/sample_artifacts` was not bundled      | Regenerate or copy the compact sample artifact bundle before deployment      |
 
 ## AI Tools Declaration
 

@@ -1,5 +1,4 @@
 streamlit>=1.40.0
-sentence-transformers>=3.3.1
 numpy>=1.26.0
 lightgbm>=4.5.0
 loguru>=0.7.2
