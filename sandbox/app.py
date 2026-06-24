@@ -10,7 +10,6 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 import streamlit as st
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,13 +18,10 @@ if str(ROOT) not in sys.path:
 
 st.set_page_config(page_title="MeritWeave", page_icon="🧶", layout="wide", initial_sidebar_state="expanded")
 
-DEFAULT_JD_TEXT = """Senior AI Engineer to build production retrieval, ranking, and matching systems.
-We need hands-on Python, embeddings, vector search, evaluation, and product-shipping experience."""
-
-
-def _mapping(value: Any) -> dict[str, Any]:
-    return value if isinstance(value, dict) else {}
-
+RUNTIME_ARTIFACTS = (
+    "candidate_ids.json", "honeypot_ids.txt", "all_features.pkl", "lgbm_ranker.txt",
+    "emb_identity.npy", "emb_work.npy", "emb_skills.npy", "jd_embedding.npy", "jd_skills_embedding.npy",
+)
 
 @st.cache_data(show_spinner=False)
 def load_sample_candidates() -> list[dict[str, Any]]:
@@ -38,154 +34,102 @@ def load_sample_candidates() -> list[dict[str, Any]]:
         return []
 
 
-@st.cache_data(show_spinner=False)
-def load_sample_jd() -> str:
-    try:
-        return (ROOT / "data" / "job_description.txt").read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return DEFAULT_JD_TEXT
+def official_runtime_status() -> tuple[bool, list[str]]:
+    """Return whether the deployable artifact-backed runtime is available."""
+    required = [ROOT / "data" / "sample_candidates.json", *(ROOT / "sandbox" / "sample_artifacts" / name for name in RUNTIME_ARTIFACTS)]
+    missing = [str(path.relative_to(ROOT)) for path in required if not path.is_file()]
+    return not missing, missing
 
 
 @st.cache_resource(show_spinner=False)
-def load_embedding_model():
-    """Cache MiniLM across sessions; no LLM or provider is used by the demo."""
-    from sentence_transformers import SentenceTransformer
-    return SentenceTransformer("all-MiniLM-L6-v2", device="cpu")
+def load_runtime_artifacts():
+    from rank import load_artifacts
+    return load_artifacts(ROOT / "sandbox" / "sample_artifacts")
 
 
-def _minimal_jd_structure_from_text(jd_text: str) -> dict[str, Any]:
-    """Return the extractor-compatible structure used when no Step 1 artifact is bundled."""
-    text = jd_text.lower()
-    skills = [skill for skill in ("python", "embeddings", "vector search", "retrieval", "ranking", "pytorch", "evaluation") if skill in text]
-    return {
-        "role_summary": "AI engineering role focused on production matching, retrieval, and ranking.",
-        "ideal_candidate_description": "Product-minded ML engineer with production retrieval and evaluation experience.",
-        "hard_requirements": skills or ["python", "production ML"], "soft_requirements": [],
-        "explicit_disqualifiers": [], "implicit_disqualifiers": [], "key_skills_ranked": skills,
-        "company_type_signal": "product", "location_preference": {"preferred": ["pune", "noida"], "acceptable": ["hyderabad", "mumbai", "delhi", "bangalore"], "hard_exclude": []},
-        "experience_range": {"min_years": 4, "max_years": 12, "sweet_spot": [5, 9]},
-        "cultural_signals": ["shipper mindset"], "shipper_vs_researcher": "shipper",
-    }
+@st.cache_data(show_spinner=False)
+def run_official_ranker(mmr_enabled: bool) -> tuple[list[dict[str, Any]], str]:
+    """Run the same artifact-backed runtime path used by the submission command."""
+    from config.settings import pipeline_cfg
+    from core.reasoning.generator import generate_reasoning_batch
+    from rank import compute_scores, mmr_rerank
 
-
-def demo_rank_candidates(candidates: list[dict[str, Any]], jd_text: str, mmr_enabled: bool = True) -> list[dict[str, Any]]:
-    """Rank ≤100 valid candidates with embeddings plus transparent local rule features."""
-    from core.embeddings.text_builder import build_work_text
-    from core.features.extractor import extract_features
-    from core.reasoning.generator import generate_reasoning
-
-    valid = [candidate for candidate in candidates if isinstance(candidate, dict) and isinstance(candidate.get("candidate_id"), str)]
-    if not valid:
-        return []
-    model = load_embedding_model()
-    jd_structure = _minimal_jd_structure_from_text(jd_text)
-    work_embeddings = np.asarray(model.encode([build_work_text(candidate) for candidate in valid], normalize_embeddings=True, convert_to_numpy=True, show_progress_bar=False), dtype=np.float32)
-    jd_embedding = np.asarray(model.encode(jd_text[:2_000], normalize_embeddings=True, convert_to_numpy=True), dtype=np.float32)
-    similarities = work_embeddings @ jd_embedding
-    results: list[dict[str, Any]] = []
-    for candidate, similarity in zip(valid, similarities, strict=True):
-        try:
-            features = extract_features(candidate, jd_structure)
-        except Exception:
-            continue
-        availability = float(features.get("availability_composite", 0.5))
-        multiplier = 0.3 if features.get("is_ghost", 0) else min(1.1, 0.5 + availability * 0.6)
-        evidence = (float(similarity) * 60 + float(features.get("lift_score", 0)) * .05 + float(features.get("cluster_score", 0)) + float(features.get("prod_vocab_hits", 0)) * 1.5 + float(features.get("relevant_assessment_score", 0)) * 10 + availability * 20)
-        profile = _mapping(candidate.get("profile"))
-        results.append({"candidate_id": candidate["candidate_id"], "score": 0.0 if features.get("is_honeypot", 0) else evidence * multiplier,
-                        "title": profile.get("current_title", "Engineer"), "yoe": profile.get("years_of_experience", 0),
-                        "company": profile.get("current_company", ""), "location": profile.get("location", ""), "sim_work": float(similarity),
-                        "is_honeypot": bool(features.get("is_honeypot", 0)), "features": features, "raw": candidate})
-    results.sort(key=lambda item: (-item["score"], item["candidate_id"]))
-    if mmr_enabled and len(results) > 1:
-        # Lightweight diversity pass over the leading work-embedding pool.
-        from rank import mmr_rerank
-        index_by_id = {candidate["candidate_id"]: index for index, candidate in enumerate(valid)}
-        for result in results:
-            result["idx"] = index_by_id[result["candidate_id"]]
-        pool_size = min(30, len(results))
-        order = mmr_rerank(results[:pool_size], work_embeddings, top_k=min(10, pool_size), lambda_=0.7)
+    artifacts = load_runtime_artifacts()
+    ranking_cfg = dict(pipeline_cfg["pipeline"]["ranking"])
+    ranking_cfg["jd_coverage_threshold"] = -1.0
+    results = compute_scores(artifacts, ranking_cfg, min_eligible=1)
+    if mmr_enabled and ranking_cfg.get("mmr_enabled", True):
+        pool_size = min(int(ranking_cfg.get("mmr_rerank_pool", 200)), len(results))
+        order = mmr_rerank(results[:pool_size], artifacts["emb_work"], top_k=min(10, pool_size), lambda_=float(ranking_cfg.get("mmr_lambda", 0.7)))
         results = [results[index] for index in order] + results[pool_size:]
-    for rank, result in enumerate(results, 1):
-        result["rank"] = rank
-        result["reasoning"] = generate_reasoning(result["raw"], result["features"], result["sim_work"], rank)
-    return results
-
-
-def _csv_for_download(results: list[dict[str, Any]]) -> str:
-    eligible = [result for result in results if not result["is_honeypot"]][:100]
-    maximum = max((result["score"] for result in eligible), default=1.0) or 1.0
+    ranked = results[:100]
+    raw_candidates = {candidate["candidate_id"]: candidate for candidate in load_sample_candidates() if isinstance(candidate, dict) and isinstance(candidate.get("candidate_id"), str)}
+    sim_work = {result["id"]: float(artifacts["emb_work"][result["idx"]] @ artifacts["jd_emb"]) for result in ranked}
+    reasoning = generate_reasoning_batch(raw_candidates, artifacts["feature_lookup"], sim_work, [result["id"] for result in ranked])
+    maximum = max(float(result["score"]) for result in ranked) or 1.0
+    previous_score = 1.0 + 1e-8
+    rows: list[dict[str, Any]] = []
     buffer = io.StringIO()
     writer = csv.writer(buffer)
     writer.writerow(["candidate_id", "rank", "score", "reasoning"])
-    for rank, result in enumerate(eligible, 1):
-        writer.writerow([result["candidate_id"], rank, f"{max(0, result['score']) / maximum:.6f}", result["reasoning"]])
-    return buffer.getvalue()
+    for rank, result in enumerate(ranked, start=1):
+        raw_normalized = min(1.0, max(0.0, float(result["score"]) / maximum))
+        floor = 1e-8 * (len(ranked) - rank)
+        normalized = max(floor, min(raw_normalized, previous_score - 1e-8))
+        previous_score = normalized
+        text = reasoning.get(result["id"], f"Candidate {result['id']} evaluated using profile and role-alignment signals.")[:500]
+        row = {"candidate_id": result["id"], "rank": rank, "score": normalized, "reasoning": text}
+        rows.append(row)
+        writer.writerow([row["candidate_id"], row["rank"], f"{row['score']:.9f}", row["reasoning"]])
+    return rows, buffer.getvalue()
 
 
-def display_results(results: list[dict[str, Any]], show_top_n: int) -> None:
-    if not results:
-        st.warning("No valid candidates were available to rank.")
-        return
-    eligible = [result for result in results if not result["is_honeypot"]]
-    metrics = st.columns(4)
-    metrics[0].metric("Eligible candidates", len(eligible))
-    metrics[1].metric("Honeypots excluded", len(results) - len(eligible))
-    metrics[2].metric("Top work similarity", f"{max(result['sim_work'] for result in results):.3f}")
-    metrics[3].metric("Top score", f"{eligible[0]['score']:.1f}" if eligible else "—")
-    if not eligible:
-        st.warning("All candidates appear to be honeypots or invalid records.")
-        return
-    for result in eligible[:show_top_n]:
-        with st.expander(f"#{result['rank']} · {result['title']} — {result['company']} · {result['score']:.1f}", expanded=result["rank"] <= 3):
-            left, right = st.columns([2, 1])
-            left.write(f"**{result['candidate_id']}** · {result['yoe']} years · {result['location']}")
-            left.caption(result["reasoning"])
-            right.json({"work_similarity": round(result["sim_work"], 3), "production_signals": result["features"].get("prod_vocab_hits", 0), "skill_lift": round(result["features"].get("lift_score", 0), 1), "cluster_score": round(result["features"].get("cluster_score", 0), 2), "availability": round(result["features"].get("availability_composite", 0), 2)})
-    st.download_button("Download demo ranking CSV", _csv_for_download(results), file_name="submission_demo.csv", mime="text/csv")
+def display_official_results(results: list[dict[str, Any]], show_top_n: int, csv_text: str) -> None:
+    st.success(f"Official artifact-backed ranker produced {len(results)} ranked candidates.")
+    metrics = st.columns(3)
+    metrics[0].metric("Submission rows", len(results))
+    metrics[1].metric("Top score", f"{results[0]['score']:.6f}" if results else "n/a")
+    metrics[2].metric("Runtime mode", "CPU / no network")
+    for result in results[:show_top_n]:
+        with st.expander(f"#{result['rank']} · {result['candidate_id']} · {result['score']:.6f}", expanded=result["rank"] <= 3):
+            st.caption(result["reasoning"])
+    st.download_button("Download official submission CSV", csv_text, file_name="submission.csv", mime="text/csv")
 
 
 def main() -> None:
+    official_ready, missing_runtime_files = official_runtime_status()
     with st.sidebar:
         st.title("⚙️ Configuration")
-        use_sample = st.checkbox("Use bundled sample data", value=True)
-        uploaded = None if use_sample else st.file_uploader("Candidates JSON array (max 100)", type=["json"])
-        jd_text = load_sample_jd() if use_sample else st.text_area("Job description", value=DEFAULT_JD_TEXT, height=220)
+        st.caption("Artifact-backed sandbox over the bundled sample.")
         mmr = st.checkbox("Enable MMR diversity", value=True)
         show_top_n = st.slider("Results to show", 1, 100, 25)
     st.title("🧶 MeritWeave")
-    st.caption("Local demo: work-facet embeddings + transparent structured signals. No LLM/API calls are made.")
-    candidates = load_sample_candidates() if use_sample else []
-    if uploaded is not None:
+    st.caption("Artifact-backed runtime: sample-local artifacts + LightGBM + vector similarities. No LLM/API calls are made.")
+    if not official_ready:
+        st.error("Required sandbox runtime files are missing.")
+        with st.expander("Missing files"):
+            st.write(missing_runtime_files)
+        return
+    if st.button("Run artifact-backed ranker", type="primary"):
         try:
-            candidates = json.load(uploaded)
-            if not isinstance(candidates, list):
-                raise ValueError("Expected a JSON array")
-        except (json.JSONDecodeError, ValueError) as exc:
-            st.error(f"Invalid candidate upload: {exc}")
-            return
-    if len(candidates) > 100:
-        st.warning("Sandbox input is limited to the first 100 candidates.")
-        candidates = candidates[:100]
-    if not candidates:
-        st.info("No bundled sample is present. Upload a JSON array of candidates to run the demo.")
-    elif st.button("Rank candidates", type="primary"):
-        try:
-            with st.spinner("Embedding work history and calculating local feature signals..."):
-                st.session_state["results"] = demo_rank_candidates(candidates, jd_text, mmr)
+            with st.spinner("Loading sample artifacts and ranking bundled candidates..."):
+                st.session_state["official_results"], st.session_state["official_csv"] = run_official_ranker(mmr)
         except Exception as exc:
-            st.error(f"Demo ranking failed: {type(exc).__name__}: {exc}")
-    if "results" in st.session_state:
-        display_results(st.session_state["results"], show_top_n)
+            st.error(f"Ranking failed: {type(exc).__name__}: {exc}")
+    if "official_results" in st.session_state and "official_csv" in st.session_state:
+        display_official_results(st.session_state["official_results"], show_top_n, st.session_state["official_csv"])
     with st.expander("Architecture", expanded=False):
         st.markdown(
-            """**Phase 1:** parse JD, build three profile facets, precompute embeddings/features,
+            """**Sandbox mode:** loads a compact slice of the same local artifacts used by
+`rank.py`, computes vector similarities and LightGBM scores, applies honeypot exclusion
+and MMR, then emits a ranked CSV for the bundled sample.
+
+**Phase 1:** parse JD, build three profile facets, precompute embeddings/features,
 score a representative sample with an LLM, then train LightGBM.
 
 **Phase 2:** load local artifacts, hard-exclude honeypots, calculate cosine similarities,
 infer with LightGBM, apply availability and diversity reranking, and write grounded explanations.
-
-The sandbox demonstrates the local embedding + feature portion on at most 100 records."""
+"""
         )
 
 

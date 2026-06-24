@@ -92,7 +92,7 @@ def load_artifacts(artifacts_dir: Path) -> dict[str, Any]:
             "emb_skills": emb_skills, "jd_emb": jd_emb, "jd_skill_emb": jd_skill_emb}
 
 
-def compute_scores(artifacts: dict[str, Any], ranking_cfg: dict[str, Any]) -> list[dict[str, Any]]:
+def compute_scores(artifacts: dict[str, Any], ranking_cfg: dict[str, Any], min_eligible: int = 100) -> list[dict[str, Any]]:
     """Score all non-honeypot candidate artifacts with vectorized similarity and LightGBM inference."""
     started = time.monotonic()
     ids, features, honeypots = artifacts["ids"], artifacts["feature_lookup"], artifacts["honeypot_ids"]
@@ -125,8 +125,8 @@ def compute_scores(artifacts: dict[str, Any], ranking_cfg: dict[str, Any]) -> li
         candidate_ids.append(candidate_id)
         candidate_indices.append(index)
         rows.append(row)
-    if len(rows) < 100:
-        raise ValueError(f"Only {len(rows)} eligible candidates remain; at least 100 are required for submission")
+    if len(rows) < min_eligible:
+        raise ValueError(f"Only {len(rows)} eligible candidates remain; at least {min_eligible} are required")
     matrix = np.asarray(rows, dtype=np.float32)
     model_scores = np.asarray(artifacts["model"].predict(matrix), dtype=np.float64)
     weights = ranking_cfg.get("ensemble_weights", {})

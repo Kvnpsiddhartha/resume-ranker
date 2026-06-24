@@ -1,12 +1,12 @@
 # Redrob Ranker Sandbox
 
-This Streamlit demo ranks at most 100 uploaded candidates using local work-history embeddings and transparent structured features. It makes no LLM or provider API calls.
+This Streamlit demo ranks a small bundled candidate sample using a compact slice of the same local artifacts used by the full `rank.py` runtime: precomputed embeddings/features plus the LightGBM model. It makes no LLM or provider API calls.
 
 ```bash
 pip install -r sandbox/requirements.txt
 streamlit run sandbox/app.py
 ```
 
-Upload a JSON array of candidate objects matching the project schema. A deployment may optionally bundle `data/sample_candidates.json`; without it, the app prompts for an upload.
+The deployed app bundles `data/sample_candidates.json` and `sandbox/sample_artifacts/` so organizers can run an artifact-backed sanity check without shipping the private 100K candidate pool.
 
-For a Hugging Face Streamlit Space, include this directory plus the required `core/`, `config/`, and `data/job_description.txt` files. The first embedding-model load may download the MiniLM model unless the Space image has cached it.
+For a Hugging Face Streamlit Space, include this directory plus the required `core/`, `config/`, `rank.py`, `data/job_description.txt`, and `data/sample_candidates.json` files. The Docker image pre-downloads MiniLM so runtime stays offline.
