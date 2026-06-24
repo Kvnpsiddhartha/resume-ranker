@@ -21,10 +21,11 @@ pipeline:
     jd_model: "openai/gpt-oss-120b"     # One high-leverage JD intent parse
     scoring_model: "openai/gpt-oss-120b" # High-quality labels for the 2K oracle sample
     # Cost fallback (manual only): openai/gpt-oss-20b
-    max_tokens: 512                     # Max tokens per LLM response
+    max_tokens: 2048                    # Includes gpt-oss reasoning tokens plus final JSON
     temperature: 0.0                    # 0.0 = deterministic / greedy
     use_batch_api: true                 # Anthropic only: use Message Batches API (cheaper, async)
     batch_size: 50                      # Requests per API batch call (≤100 for Anthropic)
+    immediate_batch_chunk_size: 20      # Persist immediate-provider results every 20 labels
     retry_attempts: 3                   # Max retries on transient errors
     retry_backoff_seconds: 2.0          # Base backoff in seconds (exponential)
     max_concurrency: 2                   # gpt-oss-120b costs 2 units; Feather Pro Plus allows 4 units

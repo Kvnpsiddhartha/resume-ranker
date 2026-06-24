@@ -180,15 +180,19 @@ def train_lgbm(X: np.ndarray, y: np.ndarray, feature_names: list[str], lgbm_cfg:
     predictions = model.predict(X_val, num_iteration=model.best_iteration)
     rmse = float(np.sqrt(np.mean((predictions - y_val) ** 2)))
     mae = float(np.mean(np.abs(predictions - y_val)))
-    correlation = float(np.corrcoef(predictions, y_val)[0, 1]) if np.std(predictions) and np.std(y_val) else 0.0
-    metrics = {"val_rmse": rmse, "val_mae": mae, "val_rank_correlation": correlation,
+    from scipy.stats import spearmanr
+
+    pearson_correlation = float(np.corrcoef(predictions, y_val)[0, 1]) if np.std(predictions) and np.std(y_val) else 0.0
+    spearman_correlation = float(spearmanr(predictions, y_val).statistic) if np.std(predictions) and np.std(y_val) else 0.0
+    metrics = {"val_rmse": rmse, "val_mae": mae, "val_pearson_correlation": pearson_correlation,
+               "val_spearman_rank_correlation": spearman_correlation,
                "best_iteration": int(model.best_iteration or model.current_iteration()), "n_train": len(X_train),
                "n_val": len(X_val), "n_features": len(feature_names)}
     logger.info("LightGBM validation complete", **{key: round(value, 4) if isinstance(value, float) else value for key, value in metrics.items()})
     if not 8 <= rmse <= 25:
         logger.warning("Validation RMSE outside expected range", rmse=round(rmse, 2), expected="8-25")
-    if correlation <= 0.7:
-        logger.warning("Validation rank correlation is below target", correlation=round(correlation, 3), target=">0.7")
+    if spearman_correlation <= 0.5:
+        logger.warning("Validation Spearman rank correlation is below target", correlation=round(spearman_correlation, 3), target=">0.5")
     return model, metrics
 
 

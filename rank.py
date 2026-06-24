@@ -99,13 +99,18 @@ def compute_scores(artifacts: dict[str, Any], ranking_cfg: dict[str, Any]) -> li
     sim_identity = np.asarray(artifacts["emb_identity"] @ artifacts["jd_emb"], dtype=np.float32)
     sim_work = np.asarray(artifacts["emb_work"] @ artifacts["jd_emb"], dtype=np.float32)
     sim_skills = np.asarray(artifacts["emb_skills"] @ artifacts["jd_skill_emb"], dtype=np.float32)
+    coverage_threshold = float(ranking_cfg.get("jd_coverage_threshold", 0.0))
+    if not -1.0 <= coverage_threshold <= 1.0:
+        raise ValueError("ranking.jd_coverage_threshold must be between -1 and 1")
     candidate_ids: list[str] = []
     candidate_indices: list[int] = []
     rows: list[list[float]] = []
     feature_names = artifacts["feature_names"]
     for index, candidate_id in enumerate(ids):
         feature_values = features.get(candidate_id)
-        if feature_values is None or candidate_id in honeypots or _safe_float(feature_values.get("is_honeypot")) >= 1.0:
+        if (feature_values is None or candidate_id in honeypots
+                or _safe_float(feature_values.get("is_honeypot")) >= 1.0
+                or float(sim_work[index]) < coverage_threshold):
             continue
         row: list[float] = []
         for feature_name in feature_names:

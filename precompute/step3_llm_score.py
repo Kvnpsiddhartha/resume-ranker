@@ -215,13 +215,15 @@ def _parse_llm_response(text: str, cid: str) -> dict[str, Any]:
 
 
 def _load_scored_ids(path: Path) -> set[str]:
+    """Return only successfully parsed labels; malformed output must be retried."""
     ids: set[str] = set()
     if not path.exists():
         return ids
     for line_number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
         try:
-            candidate_id = json.loads(line).get("candidate_id")
-            if isinstance(candidate_id, str) and candidate_id:
+            record = json.loads(line)
+            candidate_id = record.get("candidate_id")
+            if isinstance(candidate_id, str) and candidate_id and not bool(record.get("parse_error")):
                 ids.add(candidate_id)
         except (json.JSONDecodeError, AttributeError):
             logger.warning("Ignoring malformed existing score record", path=str(path), line_number=line_number)
@@ -250,6 +252,38 @@ def _save_results(results: list[BatchResult] | list[dict[str, Any]], path: Path)
         output.flush()
         os.fsync(output.fileno())
     return len(records)
+
+
+async def _complete_and_save_in_chunks(
+    provider: Any,
+    requests: list[BatchRequest],
+    *,
+    max_tokens: int,
+    temperature: float,
+    chunk_size: int,
+    scores_path: Path,
+) -> int:
+    """Complete immediate-provider requests in durable chunks.
+
+    A long run may be interrupted. Saving each completed chunk means at most one
+    chunk needs to be reconstructed from the response cache on the next resume.
+    """
+    saved_total = 0
+    effective_chunk_size = max(1, chunk_size)
+    for offset in range(0, len(requests), effective_chunk_size):
+        chunk = requests[offset: offset + effective_chunk_size]
+        results = await provider.complete_batch(chunk, max_tokens=max_tokens, temperature=temperature)
+        saved = _save_results(results, scores_path)
+        saved_total += saved
+        logger.info(
+            "Immediate-provider chunk saved",
+            completed=min(offset + len(chunk), len(requests)),
+            total=len(requests),
+            chunk_size=len(chunk),
+            saved=saved,
+            saved_total=saved_total,
+        )
+    return saved_total
 
 
 def _mock_oracle_record(candidate: dict[str, Any]) -> dict[str, Any]:
@@ -365,8 +399,14 @@ async def async_main(argv: list[str] | None = None) -> int:
     max_tokens, temperature = int(provider_cfg.get("max_tokens", 512)), float(provider_cfg.get("temperature", 0.0))
     use_native_batch = isinstance(provider, AnthropicProvider) and bool(provider_cfg.get("use_batch_api", True)) and not args.no_batch
     if not use_native_batch:
-        results = await provider.complete_batch(requests, max_tokens=max_tokens, temperature=temperature)
-        saved = _save_results(results, scores_path)
+        saved = await _complete_and_save_in_chunks(
+            provider,
+            requests,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            chunk_size=int(provider_cfg.get("immediate_batch_chunk_size", 20)),
+            scores_path=scores_path,
+        )
         logger.success("LLM scores saved", submitted=len(requests), saved=saved, path=str(scores_path))
         return 0
 

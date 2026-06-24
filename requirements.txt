@@ -33,3 +33,6 @@ aiohttp>=3.10.0
 # Logging & UX
 loguru>=0.7.2
 tqdm>=4.66.0
+
+# Development validation
+pytest>=8.0.0

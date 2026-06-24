@@ -49,7 +49,7 @@ try:
         for line in source:
             record = json.loads(line)
             candidate_id = record.get("candidate_id")
-            if candidate_id is not None:
+            if candidate_id is not None and not record.get("parse_error", False):
                 actual.add(str(candidate_id))
 except (OSError, ValueError, json.JSONDecodeError):
     raise SystemExit(1)
